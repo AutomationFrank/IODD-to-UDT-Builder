@@ -25,7 +25,7 @@ py IODD_to_UDT_Builder_V33.py
 py -m pip install openpyxl
 ```
 
-Eine fertige Windows-EXE liegt unter *Releases*.
+Eine fertige Windows-EXE (ohne Python-Installation lauffähig, openpyxl enthalten) gibt es unter [Releases](../../releases/latest) – aktuell [IODD_to_UDT_Builder_V33.exe](../../releases/download/v3.3/IODD_to_UDT_Builder_V33.exe).
 
 ## Tests
 ```powershell
