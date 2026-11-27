@@ -1,0 +1,105 @@
+Testlauf 27.11.2026 08:58 – Python 3.11.9
+
+== Kern-Tests ==
+test_app_name_without_underscores (__main__.Core.test_app_name_without_underscores) ... ok
+test_bulk_export_and_result_view (__main__.Core.test_bulk_export_and_result_view) ... ok
+test_bulk_pqi_language_per_file (__main__.Core.test_bulk_pqi_language_per_file) ... ok
+test_bulk_scaling_language_per_export (__main__.Core.test_bulk_scaling_language_per_export) ... ok
+test_byte_layout_comment_follows_export_language (__main__.Core.test_byte_layout_comment_follows_export_language) ... ok
+test_case_insensitive_unique (__main__.Core.test_case_insensitive_unique) ... ok
+test_config_path_next_to_exe_when_frozen (__main__.Core.test_config_path_next_to_exe_when_frozen) ... ok
+test_default_comment_with_scaling_and_5_separators (__main__.Core.test_default_comment_with_scaling_and_5_separators) ... ok
+test_default_config_matches_user_spec (__main__.Core.test_default_config_matches_user_spec) ... ok
+test_default_filenames (__main__.Core.test_default_filenames) ... ok
+test_default_saved_file_equals_user_spec (__main__.Core.test_default_saved_file_equals_user_spec) ... ok
+test_disclaimer_accepted_once_per_version (__main__.Core.test_disclaimer_accepted_once_per_version) ... ok
+test_disclaimer_text_like_al15 (__main__.Core.test_disclaimer_text_like_al15) ... ok
+test_excel_sheets_with_scaling (__main__.Core.test_excel_sheets_with_scaling) ... ok
+test_existing_config_still_wins (__main__.Core.test_existing_config_still_wins) ... ok
+test_freeze_reference_in_module (__main__.Core.test_freeze_reference_in_module) ... ok
+test_identity_does_not_touch_state (__main__.Core.test_identity_does_not_touch_state) ... ok
+test_independent_bools_no_byte (__main__.Core.test_independent_bools_no_byte) ... ok
+test_invalid_values_fall_back_to_default (__main__.Core.test_invalid_values_fall_back_to_default) ... ok
+test_ki_description_in_module (__main__.Core.test_ki_description_in_module) ... ok
+test_load_translations_restores_namespace_on_error (__main__.Core.test_load_translations_restores_namespace_on_error) ... ok
+test_mismatched_translation_warned (__main__.Core.test_mismatched_translation_warned) ... ok
+test_multibit_bits_mode_order (__main__.Core.test_multibit_bits_mode_order) ... ok
+test_multibit_groups_only_affected_byte (__main__.Core.test_multibit_groups_only_affected_byte) ... ok
+test_naming_example_follows_style_and_prefix (__main__.Core.test_naming_example_follows_style_and_prefix) ... ok
+test_no_blocking_wait_loop (__main__.Core.test_no_blocking_wait_loop) ... ok
+test_no_direct_messagebox_calls (__main__.Core.test_no_direct_messagebox_calls) ... ok
+test_no_hardcoded_old_defaults (__main__.Core.test_no_hardcoded_old_defaults) ... ok
+test_no_load_action_left (__main__.Core.test_no_load_action_left) ... ok
+test_no_ui_language_in_udt_generation (__main__.Core.test_no_ui_language_in_udt_generation) ... ok
+test_normalize_empty_gives_default_config (__main__.Core.test_normalize_empty_gives_default_config) ... ok
+test_numeric_format_keeps_text_values (__main__.Core.test_numeric_format_keeps_text_values) ... ok
+test_out_of_range_rejected (__main__.Core.test_out_of_range_rejected) ... ok
+test_overlap_rejected (__main__.Core.test_overlap_rejected) ... ok
+test_package_identity (__main__.Core.test_package_identity) ... ok
+test_pqi_bits_follow_export_language (__main__.Core.test_pqi_bits_follow_export_language) ... ok
+test_pqi_bits_order (__main__.Core.test_pqi_bits_order) ... ok
+test_pqi_byte (__main__.Core.test_pqi_byte) ... ok
+test_pqi_byte_follows_export_language (__main__.Core.test_pqi_byte_follows_export_language) ... ok
+test_pqi_off (__main__.Core.test_pqi_off) ... ok
+test_pqi_only_in (__main__.Core.test_pqi_only_in) ... ok
+test_pqi_other_export_language_is_english (__main__.Core.test_pqi_other_export_language_is_english) ... ok
+test_pqi_partial_byte (__main__.Core.test_pqi_partial_byte) ... ok
+test_scaling_comment (__main__.Core.test_scaling_comment) ... ok
+test_scaling_english_by_default_even_with_german_ui (__main__.Core.test_scaling_english_by_default_even_with_german_ui) ... ok
+test_scaling_german_only_for_german_export (__main__.Core.test_scaling_german_only_for_german_export) ... ok
+test_scaling_identity_ignored (__main__.Core.test_scaling_identity_ignored) ... ok
+test_scaling_is_default_part_v32 (__main__.Core.test_scaling_is_default_part_v32) ... ok
+test_scaling_parsed_from_iodd_prefers_non_identity (__main__.Core.test_scaling_parsed_from_iodd_prefers_non_identity) ... ok
+test_separator_cleaning (__main__.Core.test_separator_cleaning) ... ok
+test_separator_config_roundtrip (__main__.Core.test_separator_config_roundtrip) ... ok
+test_separator_custom_and_pqi (__main__.Core.test_separator_custom_and_pqi) ... ok
+test_separator_default_underscore (__main__.Core.test_separator_default_underscore) ... ok
+test_separator_empty (__main__.Core.test_separator_empty) ... ok
+test_separator_lang_config_fallback (__main__.Core.test_separator_lang_config_fallback) ... ok
+test_separator_no_vendor_no_lang (__main__.Core.test_separator_no_vendor_no_lang) ... ok
+test_separator_with_prefix_underscore (__main__.Core.test_separator_with_prefix_underscore) ... ok
+test_separators_independent (__main__.Core.test_separators_independent) ... ok
+test_single_choice_export_keeps_device_loaded (__main__.Core.test_single_choice_export_keeps_device_loaded) ... ok
+test_single_xml_stays_english (__main__.Core.test_single_xml_stays_english) ... ok
+test_syntax (__main__.Core.test_syntax) ... ok
+test_trailing_reserve_attributes (__main__.Core.test_trailing_reserve_attributes) ... ok
+test_two_xml_uses_translation (__main__.Core.test_two_xml_uses_translation) ... ok
+test_zip_traversal_rejected (__main__.Core.test_zip_traversal_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 64 tests in 0.155s
+
+OK
+
+== GUI-Smoke-Tests ==
+test_browse_routes_multiple_zips_to_bulk (__main__.GuiSmoke.test_browse_routes_multiple_zips_to_bulk) ... ok
+test_build_and_language_switch (__main__.GuiSmoke.test_build_and_language_switch) ... ok
+test_bulk_result_view_clears_details (__main__.GuiSmoke.test_bulk_result_view_clears_details) ... ok
+test_bulk_width_capped_on_small_screen (__main__.GuiSmoke.test_bulk_width_capped_on_small_screen) ... ok
+test_disclaimer_in_startup_and_info (__main__.GuiSmoke.test_disclaimer_in_startup_and_info) ... ok
+test_download_found_routes_to_processing (__main__.GuiSmoke.test_download_found_routes_to_processing) ... ok
+test_download_timeout_shows_exactly_one_popup (__main__.GuiSmoke.test_download_timeout_shows_exactly_one_popup) ... ok
+test_download_wait_is_toggle (__main__.GuiSmoke.test_download_wait_is_toggle) ... ok
+test_export_column_is_one_third (__main__.GuiSmoke.test_export_column_is_one_third) ... ok
+test_export_survives_comment_rebuild (__main__.GuiSmoke.test_export_survives_comment_rebuild) ... ok
+test_gui_starts_with_default_config (__main__.GuiSmoke.test_gui_starts_with_default_config) ... ok
+test_info_button_separate_from_language_frame (__main__.GuiSmoke.test_info_button_separate_from_language_frame) ... ok
+test_language_prompt_bilingual (__main__.GuiSmoke.test_language_prompt_bilingual) ... ok
+test_layout_preview_below_separator_fields (__main__.GuiSmoke.test_layout_preview_below_separator_fields) ... ok
+test_messageboxes_get_main_window_as_parent (__main__.GuiSmoke.test_messageboxes_get_main_window_as_parent) ... ok
+test_naming_example_updates_in_gui (__main__.GuiSmoke.test_naming_example_updates_in_gui) ... ok
+test_popup_bulk_centered_width_and_labels (__main__.GuiSmoke.test_popup_bulk_centered_width_and_labels) ... ok
+test_popup_export_settings_centered_and_traces_removed (__main__.GuiSmoke.test_popup_export_settings_centered_and_traces_removed) ... ok
+test_popup_language_prompt_centered (__main__.GuiSmoke.test_popup_language_prompt_centered) ... ok
+test_popup_startup_notice_centered (__main__.GuiSmoke.test_popup_startup_notice_centered) ... ok
+test_popup_tool_info_centered (__main__.GuiSmoke.test_popup_tool_info_centered) ... ok
+test_separator_entries_between_checkboxes (__main__.GuiSmoke.test_separator_entries_between_checkboxes) ... ok
+test_settings_dialog_title (__main__.GuiSmoke.test_settings_dialog_title) ... ok
+test_three_separate_groups (__main__.GuiSmoke.test_three_separate_groups) ... ok
+test_udt_export_settings_button (__main__.GuiSmoke.test_udt_export_settings_button) ... ok
+test_window_title_without_underscores (__main__.GuiSmoke.test_window_title_without_underscores) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 20.392s
+
+OK

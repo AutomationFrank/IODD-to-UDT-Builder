@@ -1,0 +1,24 @@
+# Alte Staende und Auslieferungspakete (Versionierung uebernimmt Git, EXE als GitHub-Release)
+archive/
+*.zip
+*.exe
+
+# Build-Skripte der ZIP-Auslieferung (erzeugten neue Versionen aus der Vorversion)
+build_v*.py
+
+# Lokale Benutzereinstellungen (werden beim Speichern geschrieben)
+bitlayout_comment_config.json
+disclaimer_ok.txt
+
+# Python / PyInstaller
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

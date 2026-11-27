@@ -1,0 +1,43 @@
+# IODD to UDT Builder
+
+> **Haftungsausschluss:** Diese Software ist kein offizielles ifm-Produkt. Sie wird ausschließlich zu Demonstrations- und Evaluierungszwecken bereitgestellt und wurde als internes Werkzeug / Prototyp entwickelt. Sie wird von ifm weder freigegeben noch unterstützt oder gepflegt und ist nicht nach offiziellen Produkt-, Qualitäts- oder Sicherheitsstandards getestet. Die Anwendung ist nicht digital signiert; Betriebssystem oder Virenschutz können beim Start warnen. Die Nutzung erfolgt vollständig auf eigenes Risiko.
+>
+> **Disclaimer:** This software is not an official ifm product. It is provided for demonstration and evaluation purposes only and has been developed as an internal/prototype tool. It is not released, supported, or maintained by ifm and is not tested according to official product quality or security standards. The application is not digitally signed, so your operating system or antivirus software may display a warning when starting it. Use of this tool is entirely at your own risk.
+
+Tkinter-Werkzeug für Windows: liest eine IO-Link-IODD (XML oder ZIP, auch mehrere ZIPs im Bulk), analysiert ProcessData IN/OUT und erzeugt PLC-Datentypen (`.udt`) für TIA Portal (S7-1500) sowie CSV- und Excel-Analysen.
+
+## Funktionen
+- IODD laden als XML (Haupt-XML + optionale Übersetzung `*-xx.xml`) oder ZIP; Direktdownload über den IODDfinder
+- Bitlayout (raw / logisch / gespiegelt) mit Kollisionsprüfung
+- UDT-Export mit optionalem PQI-Byte (Port Qualifier Information), Mehrbit-Felder als BOOLs oder BYTE
+- Kommentarbausteine (Einheit, Beschreibung, Bereich, Werte, Datentyp, Skalierung) frei konfigurierbar
+- Oberfläche Deutsch/Englisch; UDT-Kommentare folgen der Sprache der IODD
+- Export in den Download-Ordner des Benutzers
+
+## Starten
+Voraussetzung: Python 3.9+ (nur Standardbibliothek). Für den Excel-Export optional `openpyxl`.
+
+```powershell
+py IODD_to_UDT_Builder_V32.py
+```
+
+```powershell
+py -m pip install openpyxl
+```
+
+Eine fertige Windows-EXE liegt unter *Releases*.
+
+## Tests
+```powershell
+py test_IODD_to_UDT_Builder_V32.py
+```
+
+```powershell
+py test_gui_smoke_V32.py
+```
+
+## Weiterentwicklung
+Vor jeder Änderung `ARCHITECTURE_FREEZE_V32.md` lesen – dort sind die eingefrorenen Verträge (UDT-Format, Bitkoordinaten, Fachregeln, Dateinamen, Konfiguration) festgelegt. Ergänzend: `KI_ARCHITECTURE_V32.md`, `CODE_REVIEW_V32.md`.
+
+## Grenzen
+Kein TIA-Compiler- oder Hardwaretest. Mehrere ProcessData-Varianten, skalare ProcessData und verschachtelte RecordItems werden bewusst mit Fehler abgelehnt.

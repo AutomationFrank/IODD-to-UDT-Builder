@@ -1,0 +1,293 @@
+"""GUI-Verdrahtungstest ohne Bildschirm (Ersatz-Widgets). Prueft Aufbau, Layout-Positionen,
+Zentrierung aller Popups und Bulk-Ansicht. Ersetzt KEINEN visuellen Test unter Windows."""
+import importlib.util
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock
+
+ROOT_GEOM = dict(x=100, y=50, w=1600, h=1000)
+SCREEN = (2560, 1440)
+created = []   # alle erzeugten Widgets: (klasse, widget)
+
+
+class Var:
+    def __init__(self, master=None, value=None, **kw): self._v = value; self._t = {}; self._n = 0
+    def get(self): return self._v
+    def set(self, v):
+        self._v = v
+        for cb in list(self._t.values()): cb()
+    def trace_add(self, mode, cb): self._n += 1; self._t[self._n] = cb; return self._n
+    def trace_remove(self, mode, tid): self._t.pop(tid, None)
+
+
+def factory(kind):
+    def make(*a, **k):
+        w = MagicMock(name=kind); w._kind = kind; w._args = a; w._kw = k
+        w.get_children.return_value = []; w.curselection.return_value = (); w.size.return_value = 0
+        w.winfo_children.return_value = []
+        w.winfo_rootx.return_value = ROOT_GEOM['x']; w.winfo_rooty.return_value = ROOT_GEOM['y']
+        w.winfo_width.return_value = ROOT_GEOM['w']; w.winfo_height.return_value = ROOT_GEOM['h']
+        w.winfo_reqwidth.return_value = 600; w.winfo_reqheight.return_value = 400
+        w.winfo_screenwidth.return_value = SCREEN[0]; w.winfo_screenheight.return_value = SCREEN[1]
+        created.append((kind, w)); return w
+    return make
+
+
+tk = types.ModuleType('tkinter'); ttk = types.ModuleType('tkinter.ttk')
+for n in ('Tk', 'Toplevel', 'Text', 'Listbox', 'Canvas', 'Label'): setattr(tk, n, factory(n))
+tk.StringVar = tk.BooleanVar = tk.IntVar = Var
+tk.END = 'end'; tk.SUNKEN = 'sunken'; tk.FLAT = 'flat'
+for n in ('Frame', 'Label', 'Button', 'Entry', 'Combobox', 'Checkbutton', 'Radiobutton', 'LabelFrame',
+          'Notebook', 'Treeview', 'Scrollbar', 'Style'):
+    setattr(ttk, n, factory('ttk.' + n))
+fd = types.ModuleType('tkinter.filedialog'); mb = types.ModuleType('tkinter.messagebox')
+for n in ('showinfo', 'showwarning', 'showerror'): setattr(mb, n, MagicMock())
+fd.askopenfilenames = MagicMock(return_value=())
+tk.ttk, tk.filedialog, tk.messagebox = ttk, fd, mb
+sys.modules.update({'tkinter': tk, 'tkinter.ttk': ttk, 'tkinter.filedialog': fd, 'tkinter.messagebox': mb})
+
+path = Path(__file__).with_name('IODD_to_UDT_Builder_V32.py')
+spec = importlib.util.spec_from_file_location('gui_builder', path); m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+
+def toplevels():
+    return [w for kind, w in created if kind == 'Toplevel']
+
+
+def assert_centered(test, dialog):
+    calls = [c.args[0] for c in dialog.geometry.call_args_list]
+    test.assertTrue(calls, 'Popup ohne Positionierung')
+    geo = calls[-1]
+    size, _, pos = geo.rpartition('+')[0], None, geo
+    parts = geo.replace('x', '+').split('+')
+    if geo.startswith('+'):
+        w, h = 600, 400; x, y = int(parts[1]), int(parts[2])
+    else:
+        w, h, x, y = map(int, parts)
+    cx, cy = x + w // 2, y + h // 2
+    test.assertAlmostEqual(cx, ROOT_GEOM['x'] + ROOT_GEOM['w'] // 2, delta=2)
+    test.assertAlmostEqual(cy, ROOT_GEOM['y'] + ROOT_GEOM['h'] // 2, delta=2)
+    return w, h
+
+
+class GuiSmoke(unittest.TestCase):
+    def setUp(self):
+        created.clear()
+        self.tmp = tempfile.TemporaryDirectory()
+        orig = m.Path.home
+        m.Path.home = staticmethod(lambda: Path(self.tmp.name))
+        try:
+            self.root = factory('Tk')()
+            self.app = m.BitLayoutApp(self.root)
+        finally:
+            m.Path.home = orig
+        self.app.comment_config_path = Path(self.tmp.name) / 'cfg.json'
+
+    def tearDown(self): self.tmp.cleanup()
+
+    def test_build_and_language_switch(self):
+        self.app.set_ui_language('en'); self.app.set_ui_language('de')
+
+    def test_layout_preview_below_separator_fields(self):
+        self.app.preview_frame.grid.assert_called_with(row=2, column=0, columnspan=2, sticky='nsew', pady=(8, 0))
+
+    def test_three_separate_groups(self):
+        # V2.9: UDT-Kommentar, TIA Attribute und Export sind eigenstaendige Gruppen
+        self.assertIs(self.app.comment_frame._args[0], self.app.builder_row)
+        self.assertIs(self.app.udt_attr_frame._args[0], self.app.side_frame)
+        self.assertIs(self.app.export_frame._args[0], self.app.side_frame)
+        self.assertIs(self.app.side_frame._args[0], self.app.builder_row)
+        self.assertEqual(self.app.comment_frame.grid.call_args.kwargs['column'], 0)
+        self.assertEqual(self.app.side_frame.grid.call_args.kwargs['column'], 1)
+        self.assertEqual(self.app.udt_attr_frame.grid.call_args.kwargs['row'], 0)
+        self.assertEqual(self.app.export_frame.grid.call_args.kwargs['row'], 1)
+        for kind, w in created:
+            if w is self.app.separator_editor_frame:
+                break
+        self.assertIs(self.app.separator_editor_frame._args[0], self.app.comment_frame)
+
+    def test_export_survives_comment_rebuild(self):
+        self.app._refresh_comment_builder_ui()
+        self.app.export_frame.destroy.assert_not_called()
+        self.app.preview_frame.destroy.assert_not_called()
+
+    def test_info_button_separate_from_language_frame(self):
+        parent = self.app.tool_info_button._args[0]
+        self.assertIsNot(parent, self.app.ui_language_frame)
+
+    def test_messageboxes_get_main_window_as_parent(self):
+        m._mb.showinfo('t', 'x')
+        self.assertIs(mb.showinfo.call_args.kwargs['parent'], self.root)
+
+    def test_popup_tool_info_centered(self):
+        n = len(toplevels()); self.app.show_tool_info(); assert_centered(self, toplevels()[n])
+
+    def test_popup_startup_notice_centered(self):
+        self.app.startup_notice_shown = False; n = len(toplevels())
+        self.app.show_startup_notice(); assert_centered(self, toplevels()[n])
+
+    def test_disclaimer_in_startup_and_info(self):
+        for lang in ('de', 'en'):
+            self.app.current_ui_language = lang
+            self.assertIn('not an official ifm product', self.app.tr('msg_startup_notice_bilingual'))
+            self.assertIn('kein offizielles ifm-Produkt', self.app.tr('msg_startup_notice_bilingual'))
+            self.assertEqual(self.app.tr('msg_startup_quit'), 'Beenden / Quit')
+        self.assertIn('not an official ifm product', self.app._build_tool_info_text())
+
+    def test_popup_language_prompt_centered(self):
+        n = len(toplevels()); self.app._prompt_language_selection(['de', 'en'], 'en'); assert_centered(self, toplevels()[n])
+
+    def test_popup_export_settings_centered_and_traces_removed(self):
+        before = len(self.app.filename_separator_var._t)
+        n = len(toplevels()); self.app.show_export_settings(); dialog = toplevels()[n]
+        assert_centered(self, dialog)
+        self.assertEqual(len(self.app.filename_separator_var._t), before + 1)
+        self.app.filename_separator_lang_var.set('-')       # ungueltig -> wird bereinigt
+        self.assertEqual(self.app.filename_separator_lang_var.get(), '')
+        self.app.pqi_export_mode_var.set('without')
+        close = dialog.protocol.call_args.args[1]; close()  # Abbrechen -> Werte zurueck
+        self.assertEqual(len(self.app.filename_separator_var._t), before)
+        self.assertEqual(self.app.pqi_export_mode_var.get(), 'both')
+        self.assertEqual(self.app.filename_separator_lang_var.get(), '_')
+
+    def test_separator_entries_between_checkboxes(self):
+        n_widgets = len(created); self.app.show_export_settings()
+        new = created[n_widgets:]
+        order = [(w._kw.get('text') or ('SEP' if w._kw.get('textvariable') in (self.app.filename_separator_var, self.app.filename_separator_lang_var) else None),
+                  w.grid.call_args.kwargs.get('column')) for k, w in new if k in ('ttk.Checkbutton', 'ttk.Entry') and w.grid.call_args
+                 and w.grid.call_args.kwargs.get('row') == 1]
+        seq = [t for t, c in sorted(order, key=lambda x: x[1]) if t in ('Herstellername', 'Sensorname', 'Sprache', 'SEP')]
+        self.assertEqual(seq, ['Herstellername', 'SEP', 'Sensorname', 'SEP', 'Sprache'])
+
+    def test_popup_bulk_centered_width_and_labels(self):
+        langs = ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'zh']
+        pkgs = [{'zip': 'ifm-0001BE.zip', 'main': 'a.xml', 'languages': {c: '' for c in langs},
+                 'vendor': 'ifm electronic gmbh', 'product': 'PG1704', 'revision': '1.1'},
+                {'zip': 'ifm-00069f.zip', 'main': 'b.xml', 'languages': {c: '' for c in langs if c != 'ru'},
+                 'vendor': 'ifm electronic gmbh', 'product': 'SM6420', 'revision': '1.1'}]
+        n = len(toplevels()); n_widgets = len(created)
+        action, choices = self.app._select_bulk_languages(pkgs)
+        self.assertEqual((action, choices), ('', []))
+        w, h = assert_centered(self, toplevels()[n])
+        toplevels()[n].protocol.call_args.args[1]()      # Fenster schliessen -> Traces entfernt
+        self.assertEqual(len(self.app.filename_separator_var._t), 0)
+        self.assertLessEqual(w, SCREEN[0] - 80); self.assertGreaterEqual(w, 900)
+        texts = [wd._kw.get('text') for kind, wd in created[n_widgets:] if kind in ('ttk.Button', 'ttk.Label', 'ttk.LabelFrame', 'ttk.Radiobutton')]
+        self.assertNotIn('In GUI laden', texts)
+        for section in ('PQI – Port Qualifier Information', 'Zusammenhängende Mehrbit-Felder', 'Datei- und Typname'):
+            self.assertIn(section, texts)
+        self.assertGreaterEqual(h, 640)
+        for code in ('EN', 'DE', 'ZH'):
+            self.assertIn(code, texts)
+        self.assertFalse([t for t in texts if isinstance(t, str) and t.startswith('Alle ')])
+        for header in ('Hersteller', 'Produkt', 'IO-Link', 'PG1704', '1.1'):
+            self.assertIn(header, texts)
+        self.assertNotIn('Paket', texts)
+
+    def test_bulk_width_capped_on_small_screen(self):
+        global SCREEN
+        old = SCREEN; SCREEN = (1280, 720)
+        try:
+            pkgs = [{'zip': 'x.zip', 'main': 'a.xml', 'languages': {f'l{i}': '' for i in range(30)},
+                     'vendor': 'V' * 40, 'product': 'P' * 40, 'revision': '1.1'}]
+            n = len(toplevels()); self.app._select_bulk_languages(pkgs)
+            geo = toplevels()[n].geometry.call_args.args[0]; w = int(geo.split('x')[0])
+            self.assertLessEqual(w, 1280 - 80)
+        finally:
+            SCREEN = old
+
+    def test_bulk_result_view_clears_details(self):
+        self.app._show_bulk_result([{'vendor': 'ifm', 'product': 'PG1704', 'revision': '1.1', 'language': 'de',
+                                     'files': ['a.udt'], 'error': ''},
+                                    {'vendor': 'ifm', 'product': 'SM6420', 'revision': '1.1', 'language': 'en',
+                                     'files': [], 'error': 'kaputt'}])
+        inserted = self.app.info_text.insert.call_args.args[1]
+        self.assertIn('PG1704', inserted); self.assertIn('SM6420', inserted); self.assertIn('FEHLER: kaputt', inserted)
+        self.assertIsNone(self.app.layout_in)
+        self.assertIn('Bulk-Export', self.app.in_tree.insert.call_args.kwargs['values'][0])
+
+    def test_browse_routes_multiple_zips_to_bulk(self):
+        called = {}
+        self.app._handle_zip_files = lambda p: called.setdefault('paths', p)
+        fd.askopenfilenames.return_value = ('x/A.zip', 'x/B.zip')
+        self.app.browse_files()
+        self.assertEqual(called['paths'], ['x/A.zip', 'x/B.zip'])
+        self.assertIs(fd.askopenfilenames.call_args.kwargs['parent'], self.root)
+
+    # ---- V2.8
+    def test_window_title_without_underscores(self):
+        self.root.title.assert_called_with('IODD to UDT Builder')
+    def test_export_column_is_one_third(self):
+        calls = {c.args[0]: c.kwargs for c in self.app.builder_row.columnconfigure.call_args_list}
+        self.assertEqual((calls[0]['weight'], calls[1]['weight']), (2, 1))
+        self.assertEqual(calls[0]['uniform'], calls[1]['uniform'])
+
+    def test_naming_example_updates_in_gui(self):
+        self.assertEqual(self.app.naming_example_var.get(), 'z. B. SwitchPoint1, Temperature')
+        self.app.use_type_prefix_var.set(True); self.app._on_prefix_option_changed()
+        self.assertEqual(self.app.naming_example_var.get(), 'z. B. xSwitchPoint1, iTemperature')
+        self.app.naming_style_var.set('camelCase'); self.app._on_naming_style_changed()
+        self.assertEqual(self.app.naming_example_var.get(), 'z. B. xSwitchPoint1, iTemperature')
+    def test_download_wait_is_toggle(self):
+        self.app._candidate_download_files = lambda: []
+        self.app.wait_for_ioddfinder_download()
+        self.assertIsNotNone(self.app._download_wait)
+        self.app.wait_download_button.configure.assert_called_with(text='Warten abbrechen')
+        self.app.wait_for_ioddfinder_download()        # zweiter Klick beendet
+        self.assertIsNone(self.app._download_wait)
+        self.app.wait_download_button.configure.assert_called_with(text='Auf neuen Download warten')
+        self.root.after_cancel.assert_called()
+    def test_download_timeout_shows_exactly_one_popup(self):
+        self.app._candidate_download_files = lambda: []
+        self.app._find_new_download = lambda *a: None
+        mb.showinfo.reset_mock()
+        self.app.wait_for_ioddfinder_download()
+        self.app.open_ioddfinder_browser()             # darf keine zweite Ueberwachung starten
+        for call in self.root.after.call_args_list:
+            if call.args and getattr(call.args[1], '__name__', '') == '_start_download_wait':
+                call.args[1]()
+        self.app._download_wait['start'] -= self.app.DOWNLOAD_TIMEOUT_S + 1
+        self.app._poll_download(); self.app._poll_download(); self.app._poll_download()
+        self.assertEqual(mb.showinfo.call_count, 1)
+        self.assertIsNone(self.app._download_wait)
+    def test_download_found_routes_to_processing(self):
+        found = Path(self.tmp.name) / 'x.zip'
+        self.app._candidate_download_files = lambda: []
+        self.app._find_new_download = lambda *a: found
+        handled = []
+        self.app._prepare_download_content = lambda p: handled.append(p)
+        self.app.wait_for_ioddfinder_download()
+        self.assertEqual(handled, [found]); self.assertIsNone(self.app._download_wait)
+
+    # ---- V3.0
+    def test_udt_export_settings_button(self):
+        b = self.app.export_settings_button
+        self.assertEqual(b._kw.get('style'), 'AccentOutline.TButton')
+        self.assertIs(b._args[0], self.app.export_frame)               # eigene Zeile im Export-Rahmen
+        self.assertEqual(b.grid.call_args.kwargs['row'], 4)
+        self.assertLess(b.grid.call_args.kwargs['row'], self.app.export_udt_button.grid.call_args.kwargs['row'])
+        self.app.set_ui_language('de'); b.configure.assert_called_with(text='UDT-Export-Einstellungen')
+        self.app.set_ui_language('en'); b.configure.assert_called_with(text='UDT export settings')
+    def test_settings_dialog_title(self):
+        n = len(toplevels()); self.app.show_export_settings()
+        toplevels()[n].title.assert_called_with('UDT-Export-Einstellungen')
+    def test_language_prompt_bilingual(self):
+        self.app.set_ui_language('de'); n = len(toplevels())
+        self.app._prompt_language_selection(['de', 'en'], 'en')
+        toplevels()[n].title.assert_called_with('IODD-Sprache')
+
+    # ---- V3.2
+    def test_gui_starts_with_default_config(self):
+        a = self.app
+        self.assertEqual(a.pqi_export_mode_var.get(), 'both'); self.assertEqual(a.filename_prefix_var.get(), 'type_')
+        self.assertEqual(a.comment_config['parts'], ['unit', 'description', 'range', 'values', 'data_type', 'scaling'])
+        self.assertEqual(a.comment_config['separators'], [' ', ' | ', ' | ', ' | ', ' | '])
+        self.assertIn('Scaling: value × 0.1', a.comment_preview_var.get())   # ohne IODD: Exportsprache en
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
