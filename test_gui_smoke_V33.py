@@ -49,7 +49,7 @@ fd.askopenfilenames = MagicMock(return_value=())
 tk.ttk, tk.filedialog, tk.messagebox = ttk, fd, mb
 sys.modules.update({'tkinter': tk, 'tkinter.ttk': ttk, 'tkinter.filedialog': fd, 'tkinter.messagebox': mb})
 
-path = Path(__file__).with_name('IODD_to_UDT_Builder_V32.py')
+path = Path(__file__).with_name('IODD_to_UDT_Builder_V33.py')
 spec = importlib.util.spec_from_file_location('gui_builder', path); m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
@@ -137,6 +137,40 @@ class GuiSmoke(unittest.TestCase):
             self.assertIn('kein offizielles ifm-Produkt', self.app.tr('msg_startup_notice_bilingual'))
             self.assertEqual(self.app.tr('msg_startup_quit'), 'Beenden / Quit')
         self.assertIn('not an official ifm product', self.app._build_tool_info_text())
+
+    def _open_disclaimer(self):
+        self.app._disclaimer_accept = MagicMock()
+        self.app.root.destroy.reset_mock()
+        self.app.startup_notice_shown = False; n_w = len(created)
+        self.app.show_startup_notice()
+        new = created[n_w:]
+        dialog = [w for k, w in new if k == 'Toplevel'][0]
+        buttons = {w._kw.get('text'): w for k, w in new if k == 'ttk.Button'}
+        return dialog, buttons, new
+
+    def test_disclaimer_has_ack_and_quit_buttons(self):
+        dialog, buttons, new = self._open_disclaimer()
+        self.assertEqual(set(buttons), {'Beenden / Quit', 'Gelesen und verstanden / Read and understood'})
+        self.assertFalse([w for k, w in new if k == 'ttk.Checkbutton'], 'kein Haken mehr im Disclaimer')
+
+    def test_disclaimer_ack_button_closes_only_dialog(self):
+        dialog, buttons, _ = self._open_disclaimer()
+        buttons['Gelesen und verstanden / Read and understood']._kw['command']()
+        dialog.destroy.assert_called()
+        self.app._disclaimer_accept.assert_called_once()
+        self.app.root.destroy.assert_not_called()
+
+    def test_disclaimer_quit_button_closes_tool(self):
+        dialog, buttons, _ = self._open_disclaimer()
+        buttons['Beenden / Quit']._kw['command']()
+        self.app.root.destroy.assert_called_once()
+        self.app._disclaimer_accept.assert_not_called()
+
+    def test_disclaimer_window_close_quits_tool(self):
+        dialog, _, _ = self._open_disclaimer()
+        dialog.protocol.call_args.args[1]()
+        self.app.root.destroy.assert_called_once()
+        self.app._disclaimer_accept.assert_not_called()
 
     def test_popup_language_prompt_centered(self):
         n = len(toplevels()); self.app._prompt_language_selection(['de', 'en'], 'en'); assert_centered(self, toplevels()[n])

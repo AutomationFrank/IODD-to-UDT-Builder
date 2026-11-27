@@ -1,4 +1,9 @@
-# CODE_REVIEW: IODD to UDT Builder V3.2
+# CODE_REVIEW: IODD to UDT Builder V3.3
+
+## V3.3 – umgesetzt (27.11.2026)
+1. **Disclaimer mit zwei Buttons** (Nutzerwunsch): Haken und OK entfallen. „Gelesen und verstanden / Read and understood“ bestätigt und schließt nur den Disclaimer, das Tool bleibt offen. „Beenden / Quit“, das Fenster-X und Esc beenden das Tool. Bestätigung wie bisher einmal je Version in `disclaimer_ok.txt` – nach dem Update auf 3.3 erscheint der Disclaimer also einmal neu.
+2. Versionssprung auf 3.3, alle Dateien als `_V33`. Enthält die Review-Fixes 1–4 unten (im Repo seit dem ersten Commit, aber ohne EXE-Release).
+3. Tests: `test_disclaimer_has_ack_and_quit_buttons`, `test_disclaimer_ack_button_closes_only_dialog`, `test_disclaimer_quit_button_closes_tool`, `test_disclaimer_window_close_quits_tool`. **64 Kerntests + 30 GUI-Tests bestanden.**
 
 ## Review 27.11.2026 (vor GitHub-Veröffentlichung) – behoben
 | # | Befund | Behebung |
@@ -7,7 +12,7 @@
 | 2 | In der EXE (PyInstaller) lag `bitlayout_comment_config.json` im temporären Entpackordner (`__file__`), der beim Beenden gelöscht wird – Einstellungen gingen bei jedem Neustart verloren. | `_app_base_dir()`: bei EXE der Ordner der EXE, sonst wie bisher der Ordner der .py-Datei (Freeze 2.5 sinngemäß). |
 | 3 | `load_translations` setzte den Namespace bei einer defekten Übersetzungsdatei nicht zurück. | `finally` |
 
-| 4 | Haftungsausschluss wie im AL15 Flow Builder (Nutzerwunsch): „kein offizielles ifm-Produkt“, nicht signiert, Nutzung auf eigenes Risiko. | `DISCLAIMER_DE`/`DISCLAIMER_EN` vor dem bisherigen Hinweis, Titel „Haftungsausschluss / Disclaimer“, Button „Beenden / Quit“ (auch beim Schließen des Fensters). Erscheint einmal je Version; Bestätigung in `disclaimer_ok.txt` neben der Konfigurationsdatei. Steht auch in der Info und im README. |
+| 4 | Haftungsausschluss wie im AL15 Flow Builder (Nutzerwunsch): „kein offizielles ifm-Produkt“, nicht signiert, Nutzung auf eigenes Risiko. | `DISCLAIMER_DE`/`DISCLAIMER_EN` vor dem bisherigen Hinweis, Titel „Haftungsausschluss / Disclaimer“, Button „Beenden / Quit“ (auch beim Schließen des Fensters ohne Haken). (In V3.3 durch zwei Buttons ersetzt, siehe oben.) Erscheint einmal je Version; Bestätigung in `disclaimer_ok.txt` neben der Konfigurationsdatei. Steht auch in der Info und im README. |
 
 Neue Tests: `test_numeric_format_keeps_text_values`, `test_config_path_next_to_exe_when_frozen`, `test_load_translations_restores_namespace_on_error`, `test_disclaimer_text_like_al15`, `test_disclaimer_accepted_once_per_version`, GUI `test_disclaimer_in_startup_and_info`. **64 Kerntests + 26 GUI-Tests bestanden.**
 

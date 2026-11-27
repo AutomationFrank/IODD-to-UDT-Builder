@@ -1,4 +1,4 @@
-Testlauf 27.11.2026 08:58 – Python 3.11.9
+Testlauf 27.11.2026 11:10 – Python 3.11.9
 
 == Kern-Tests ==
 test_app_name_without_underscores (__main__.Core.test_app_name_without_underscores) ... ok
@@ -67,16 +67,20 @@ test_two_xml_uses_translation (__main__.Core.test_two_xml_uses_translation) ... 
 test_zip_traversal_rejected (__main__.Core.test_zip_traversal_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 64 tests in 0.155s
+Ran 64 tests in 0.140s
 
 OK
 
-== GUI-Smoke-Tests ==
+== GUI-Tests ==
 test_browse_routes_multiple_zips_to_bulk (__main__.GuiSmoke.test_browse_routes_multiple_zips_to_bulk) ... ok
 test_build_and_language_switch (__main__.GuiSmoke.test_build_and_language_switch) ... ok
 test_bulk_result_view_clears_details (__main__.GuiSmoke.test_bulk_result_view_clears_details) ... ok
 test_bulk_width_capped_on_small_screen (__main__.GuiSmoke.test_bulk_width_capped_on_small_screen) ... ok
+test_disclaimer_ack_button_closes_only_dialog (__main__.GuiSmoke.test_disclaimer_ack_button_closes_only_dialog) ... ok
+test_disclaimer_has_ack_and_quit_buttons (__main__.GuiSmoke.test_disclaimer_has_ack_and_quit_buttons) ... ok
 test_disclaimer_in_startup_and_info (__main__.GuiSmoke.test_disclaimer_in_startup_and_info) ... ok
+test_disclaimer_quit_button_closes_tool (__main__.GuiSmoke.test_disclaimer_quit_button_closes_tool) ... ok
+test_disclaimer_window_close_quits_tool (__main__.GuiSmoke.test_disclaimer_window_close_quits_tool) ... ok
 test_download_found_routes_to_processing (__main__.GuiSmoke.test_download_found_routes_to_processing) ... ok
 test_download_timeout_shows_exactly_one_popup (__main__.GuiSmoke.test_download_timeout_shows_exactly_one_popup) ... ok
 test_download_wait_is_toggle (__main__.GuiSmoke.test_download_wait_is_toggle) ... ok
@@ -100,6 +104,6 @@ test_udt_export_settings_button (__main__.GuiSmoke.test_udt_export_settings_butt
 test_window_title_without_underscores (__main__.GuiSmoke.test_window_title_without_underscores) ... ok
 
 ----------------------------------------------------------------------
-Ran 26 tests in 20.392s
+Ran 30 tests in 20.658s
 
 OK

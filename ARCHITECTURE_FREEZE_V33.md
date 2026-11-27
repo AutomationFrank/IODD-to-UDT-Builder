@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Gültig ab | V3.2 (14.10.2026) |
-| Codebasis | `IODD_to_UDT_Builder_V32.py` (einzige Quelle) |
-| Ergänzende Doku | Modulkopf der Python-Datei (KI_ARCHITECTURE), `KI_ARCHITECTURE_V32.md`, `CODE_REVIEW_V32.md` |
+| Codebasis | `IODD_to_UDT_Builder_V33.py` (einzige Quelle) |
+| Ergänzende Doku | Modulkopf der Python-Datei (KI_ARCHITECTURE), `KI_ARCHITECTURE_V33.md`, `CODE_REVIEW_V33.md` |
 | Zweck | Legt fest, was sich bei Weiterentwicklungen **nicht** ohne ausdrückliche Entscheidung des Nutzers ändern darf |
 
 Diese Datei richtet sich an Menschen und an KI-Assistenten, die das Tool weiterentwickeln. **Vor jeder Änderung vollständig lesen.**

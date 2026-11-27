@@ -18,7 +18,7 @@ Tkinter-Werkzeug für Windows: liest eine IO-Link-IODD (XML oder ZIP, auch mehre
 Voraussetzung: Python 3.9+ (nur Standardbibliothek). Für den Excel-Export optional `openpyxl`.
 
 ```powershell
-py IODD_to_UDT_Builder_V32.py
+py IODD_to_UDT_Builder_V33.py
 ```
 
 ```powershell
@@ -29,15 +29,15 @@ Eine fertige Windows-EXE liegt unter *Releases*.
 
 ## Tests
 ```powershell
-py test_IODD_to_UDT_Builder_V32.py
+py test_IODD_to_UDT_Builder_V33.py
 ```
 
 ```powershell
-py test_gui_smoke_V32.py
+py test_gui_smoke_V33.py
 ```
 
 ## Weiterentwicklung
-Vor jeder Änderung `ARCHITECTURE_FREEZE_V32.md` lesen – dort sind die eingefrorenen Verträge (UDT-Format, Bitkoordinaten, Fachregeln, Dateinamen, Konfiguration) festgelegt. Ergänzend: `KI_ARCHITECTURE_V32.md`, `CODE_REVIEW_V32.md`.
+Vor jeder Änderung `ARCHITECTURE_FREEZE_V33.md` lesen – dort sind die eingefrorenen Verträge (UDT-Format, Bitkoordinaten, Fachregeln, Dateinamen, Konfiguration) festgelegt. Ergänzend: `KI_ARCHITECTURE_V33.md`, `CODE_REVIEW_V33.md`.
 
 ## Grenzen
 Kein TIA-Compiler- oder Hardwaretest. Mehrere ProcessData-Varianten, skalare ProcessData und verschachtelte RecordItems werden bewusst mit Fehler abgelehnt.

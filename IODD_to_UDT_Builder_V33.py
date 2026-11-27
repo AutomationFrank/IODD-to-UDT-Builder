@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IODD to UDT Builder V3.2  (Datei: IODD_to_UDT_Builder_V32.py)
+"""IODD to UDT Builder V3.3  (Datei: IODD_to_UDT_Builder_V33.py)
 
 =====================================================================================
 KI_ARCHITECTURE – Beschreibung fuer KI-Assistenten, die dieses Tool weiterentwickeln
@@ -54,7 +54,7 @@ GUI-AUFBAU (V2.9)
   werden in _refresh_comment_builder_ui neu aufgebaut.
 
 ARCHITECTURE FREEZE (ab V3.0)
-  ARCHITECTURE_FREEZE_V32.md im selben Ordner ist VERBINDLICH. Eingefrorene Vertraege (UDT-Format,
+  ARCHITECTURE_FREEZE_V33.md im selben Ordner ist VERBINDLICH. Eingefrorene Vertraege (UDT-Format,
   Bitkoordinaten, Fachregeln, Dateinamen, Konfigurationsschluessel, Ladepfade, GUI-Grundstruktur,
   UI-Regeln, Laufzeitverhalten, Abhaengigkeiten) nur nach ausdruecklicher Freigabe des Nutzers aendern.
   Immer von der zuletzt freigegebenen Version ausgehen, nie von aelteren Staenden.
@@ -106,7 +106,7 @@ GRENZEN
 """
 import csv
 
-# Doku im selben Ordner: ARCHITECTURE_FREEZE_V32.md (verbindlich), KI_ARCHITECTURE_V32.md, CODE_REVIEW_V32.md.
+# Doku im selben Ordner: ARCHITECTURE_FREEZE_V33.md (verbindlich), KI_ARCHITECTURE_V33.md, CODE_REVIEW_V33.md.
 import json
 import unicodedata
 import os
@@ -277,7 +277,7 @@ class _ToolTip:
 
 
 APP_NAME = 'IODD to UDT Builder'
-APP_VERSION = '3.2'
+APP_VERSION = '3.3'
 
 IODD_NS = {'iodd': 'http://www.io-link.com/IODD/2010/10'}
 SUPPORTED_IODD_NAMESPACES = (
@@ -891,7 +891,6 @@ class BitLayoutApp:
                 'msg_startup_notice': 'Dieses Programm wurde mit Sorgfalt erstellt. Dennoch müssen alle erzeugten und exportierten Daten, Dateien und Inhalte vor der weiteren Verwendung eigenständig auf Richtigkeit, Vollständigkeit und Eignung für den jeweiligen Einsatzzweck geprüft werden.\n\nDie Nutzung des Programms erfolgt auf eigene Verantwortung.\n\nFür Schäden, Folgeschäden oder Fehlinterpretationen aus der Verwendung der erzeugten Ergebnisse ist eine Haftung nur im Rahmen der gesetzlich zulässigen Bestimmungen vorgesehen.',
                 'msg_startup_notice_bilingual': DISCLAIMER_DE + '\n\nHinweis:\nDieses Programm wurde mit Sorgfalt erstellt. Dennoch müssen alle erzeugten und exportierten Daten, Dateien und Inhalte vor der weiteren Verwendung eigenständig auf Richtigkeit, Vollständigkeit und Eignung für den jeweiligen Einsatzzweck geprüft werden.\n\nDie Nutzung des Programms erfolgt auf eigene Verantwortung.\n\nFür Schäden, Folgeschäden oder Fehlinterpretationen aus der Verwendung der erzeugten Ergebnisse ist eine Haftung nur im Rahmen der gesetzlich zulässigen Bestimmungen vorgesehen.\n\nNotice:\nThis program has been created with due care. However, all generated and exported data, files, and contents must be independently checked for correctness, completeness, and suitability for the intended use before further use.\n\nUse of the program is at your own responsibility.\n\nLiability for damages, consequential damages, or misinterpretation arising from the use of generated results shall apply only to the extent permitted by applicable law.\n\n' + DISCLAIMER_EN,
                 'msg_startup_ack': 'Gelesen und verstanden / Read and understood',
-                'msg_startup_ok': 'OK',
                 'msg_startup_title_bilingual': 'Haftungsausschluss / Disclaimer',
                 'msg_startup_quit': 'Beenden / Quit',
                 'tool_info_button': 'Info',
@@ -981,7 +980,6 @@ class BitLayoutApp:
                 'msg_startup_notice': 'This program has been created with due care. However, all generated and exported data, files, and contents must be independently checked for correctness, completeness, and suitability for the intended use before further use.\n\nUse of the program is at your own responsibility.\n\nLiability for damages, consequential damages, or misinterpretation arising from the use of generated results shall apply only to the extent permitted by applicable law.\n\n' + DISCLAIMER_EN,
                 'msg_startup_notice_bilingual': DISCLAIMER_DE + '\n\nHinweis:\nDieses Programm wurde mit Sorgfalt erstellt. Dennoch müssen alle erzeugten und exportierten Daten, Dateien und Inhalte vor der weiteren Verwendung eigenständig auf Richtigkeit, Vollständigkeit und Eignung für den jeweiligen Einsatzzweck geprüft werden.\n\nDie Nutzung des Programms erfolgt auf eigene Verantwortung.\n\nFür Schäden, Folgeschäden oder Fehlinterpretationen aus der Verwendung der erzeugten Ergebnisse ist eine Haftung nur im Rahmen der gesetzlich zulässigen Bestimmungen vorgesehen.\n\nNotice:\nThis program has been created with due care. However, all generated and exported data, files, and contents must be independently checked for correctness, completeness, and suitability for the intended use before further use.\n\nUse of the program is at your own responsibility.\n\nLiability for damages, consequential damages, or misinterpretation arising from the use of generated results shall apply only to the extent permitted by applicable law.\n\n' + DISCLAIMER_EN,
                 'msg_startup_ack': 'Gelesen und verstanden / Read and understood',
-                'msg_startup_ok': 'OK',
                 'msg_startup_title_bilingual': 'Haftungsausschluss / Disclaimer',
                 'msg_startup_quit': 'Beenden / Quit',
                 'tool_info_button': 'About',
@@ -1052,7 +1050,7 @@ class BitLayoutApp:
     def _build_tool_info_text(self) -> str:
         return (
             f'{APP_NAME} V{APP_VERSION}\n'
-            'Basis / Base: 2026-04-14; Revision V3.2: 2026-10-14\n\n'
+            'Basis / Base: 2026-04-14; Revision V3.3: 2026-11-27\n\n'
             'Deutsch:\n'
             f'{APP_NAME} unterstützt beim Einlesen und Analysieren von IODD-Dateien sowie beim Aufbereiten von Prozessdaten für SPS-nahe Weiterverarbeitung. '
             'Das Tool zeigt ProcessData IN/OUT, Bitbelegungen, Kollisionen und Geräteinformationen an und kann daraus CSV- und UDT-Dateien erzeugen.\n\n'
@@ -1130,19 +1128,9 @@ class BitLayoutApp:
         text_widget.insert('1.0', self.tr('msg_startup_notice_bilingual'))
         text_widget.configure(state='disabled')
 
-        ack_var = tk.BooleanVar(value=False)
-        ok_button = ttk.Button(container, text=self.tr('msg_startup_ok'), state='disabled')
-
-        def _sync_ack(*_args):
-            ok_button.configure(state='normal' if ack_var.get() else 'disabled')
-
-        ack_var.trace_add('write', _sync_ack)
-        ttk.Checkbutton(container, text=self.tr('msg_startup_ack'), variable=ack_var).grid(row=1, column=0, sticky='w', pady=(10, 0))
-
-        def _close_dialog():
-            if not ack_var.get():
-                dialog.bell()
-                return
+        # V3.3: zwei Buttons. "Gelesen und verstanden" bestätigt und schließt nur den Disclaimer,
+        # "Beenden / Quit" (und das Fenster-X ohne Bestätigung) beendet das Tool.
+        def _accept():
             self._disclaimer_accept()
             dialog.grab_release()
             dialog.destroy()
@@ -1155,11 +1143,13 @@ class BitLayoutApp:
                 pass
 
         buttons = ttk.Frame(container)
-        buttons.grid(row=2, column=0, sticky='e', pady=(10, 0))
+        buttons.grid(row=1, column=0, sticky='e', pady=(10, 0))
         ttk.Button(buttons, text=self.tr('msg_startup_quit'), command=_quit_app).grid(row=0, column=0, padx=(0, 6))
-        ok_button.configure(command=_close_dialog, style='Accent.TButton')
-        ok_button.grid(in_=buttons, row=0, column=1)
+        accept_button = ttk.Button(buttons, text=self.tr('msg_startup_ack'), command=_accept, style='Accent.TButton')
+        accept_button.grid(row=0, column=1)
         dialog.protocol('WM_DELETE_WINDOW', _quit_app)
+        dialog.bind('<Escape>', lambda _e: _quit_app())
+        accept_button.focus_set()
         self._center_window(dialog)
         dialog.focus_force()
 

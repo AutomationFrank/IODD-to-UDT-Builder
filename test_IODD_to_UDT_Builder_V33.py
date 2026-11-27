@@ -1,4 +1,4 @@
-"""Kern-Regressionstests IODD to UDT Builder V3.2 (ohne Bildschirm; Tk-Import wird bei Bedarf ersetzt)."""
+"""Kern-Regressionstests IODD to UDT Builder V3.3 (ohne Bildschirm; Tk-Import wird bei Bedarf ersetzt)."""
 import importlib.util
 import sys
 import tempfile
@@ -17,7 +17,7 @@ except ImportError:
         sub = types.ModuleType('tkinter.' + name); setattr(tk, name, sub); sys.modules['tkinter.' + name] = sub
     sys.modules['tkinter'] = tk; sys.modules['tkinter.ttk'] = ttk
 
-path = Path(__file__).with_name('IODD_to_UDT_Builder_V32.py')
+path = Path(__file__).with_name('IODD_to_UDT_Builder_V33.py')
 spec = importlib.util.spec_from_file_location('builder', path)
 m = importlib.util.module_from_spec(spec); sys.modules['builder'] = m; spec.loader.exec_module(m)
 m.messagebox.showinfo = lambda *a, **k: None
@@ -229,7 +229,7 @@ class Core(unittest.TestCase):
         src = path.read_text(encoding='utf-8'); cls = src[src.index('class BitLayoutApp'):]
         self.assertNotIn('messagebox.show', cls.replace('_mb.show', ''))
     def test_freeze_reference_in_module(self):
-        self.assertIn('ARCHITECTURE_FREEZE_V32.md', m.__doc__); self.assertIn('_export_lang', m.__doc__)
+        self.assertIn('ARCHITECTURE_FREEZE_V33.md', m.__doc__); self.assertIn('_export_lang', m.__doc__)
 
     # ---- V2.6: Bulk
     def test_package_identity(self):
