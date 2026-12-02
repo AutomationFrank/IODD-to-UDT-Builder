@@ -49,7 +49,7 @@ fd.askopenfilenames = MagicMock(return_value=())
 tk.ttk, tk.filedialog, tk.messagebox = ttk, fd, mb
 sys.modules.update({'tkinter': tk, 'tkinter.ttk': ttk, 'tkinter.filedialog': fd, 'tkinter.messagebox': mb})
 
-path = Path(__file__).with_name('IODD_to_UDT_Builder_V33.py')
+path = Path(__file__).with_name('IODD_to_UDT_Builder_V34.py')
 spec = importlib.util.spec_from_file_location('gui_builder', path); m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
@@ -322,6 +322,62 @@ class GuiSmoke(unittest.TestCase):
         self.assertEqual(a.comment_config['separators'], [' ', ' | ', ' | ', ' | ', ' | '])
         self.assertIn('Scaling: value × 0.1', a.comment_preview_var.get())   # ohne IODD: Exportsprache en
 
+
+    # ---- V3.4: STEP 7 Symboltabelle
+    def test_s7_button_next_to_excel(self):
+        b = self.app.export_s7_button
+        self.assertIs(b._args[0], self.app.export_excel_button._args[0])
+        self.assertEqual(b.grid.call_args.kwargs['column'], 2)
+        self.assertEqual(b._kw['command'], self.app.show_s7_symbol_export)
+        self.app.set_ui_language('en'); b.configure.assert_called_with(text='STEP 7 symbols')
+        self.app.set_ui_language('de'); b.configure.assert_called_with(text='STEP 7 Symbole')
+
+    def _open_s7_dialog(self):
+        self.app.layout_in = object(); self.app.layout_out = None
+        self.app.export_s7_symbols = MagicMock(return_value=['x_S7_Symbole.xlsx', 'x_S7_Symbole.sdf'])
+        n_w = len(created); self.app.show_s7_symbol_export()
+        new = created[n_w:]
+        dialog = [w for k, w in new if k == 'Toplevel'][0]
+        buttons = {w._kw.get('text'): w for k, w in new if k == 'ttk.Button'}
+        return dialog, buttons
+
+    def test_s7_dialog_centered_and_exports(self):
+        dialog, buttons = self._open_s7_dialog()
+        assert_centered(self, dialog)
+        dialog.title.assert_called_with('STEP 7 Symboltabelle (SIMATIC Manager V5.7)')
+        self.app.s7_start_in_var.set('256'); self.app.s7_prefix_var.set(' B1_ ')
+        buttons['Exportieren']._kw['command']()
+        self.app.export_s7_symbols.assert_called_once_with(256, 0, 'de', 'B1_')
+        dialog.destroy.assert_called()
+
+    def test_s7_dialog_rejects_invalid_start(self):
+        dialog, buttons = self._open_s7_dialog()
+        mb.showerror.reset_mock()
+        self.app.s7_start_in_var.set('70000')
+        buttons['Exportieren']._kw['command']()
+        self.app.export_s7_symbols.assert_not_called(); mb.showerror.assert_called_once()
+
+    def test_s7_without_iodd_only_warns(self):
+        self.app.layout_in = self.app.layout_out = None
+        mb.showwarning.reset_mock(); n = len(toplevels())
+        self.app.show_s7_symbol_export()
+        self.assertEqual(len(toplevels()), n); mb.showwarning.assert_called_once()
+
+    def test_s7_button_in_bulk_popup(self):
+        pkgs = [{'zip': 'x.zip', 'main': 'a.xml', 'languages': {'en': ''}, 'vendor': 'ifm', 'product': 'PG1704', 'revision': '1.1'}]
+        n_w = len(created)
+        self.app._select_bulk_languages(pkgs)
+        new = created[n_w:]
+        self.assertFalse([w for k, w in new if k == 'ttk.Checkbutton' and 'STEP 7' in str(w._kw.get('text'))])
+        buttons = {w._kw.get('text'): w for k, w in new if k == 'ttk.Button'}
+        s7 = buttons['STEP 7 Symbole exportieren (SIMATIC Manager)']
+        self.assertEqual(s7._kw.get('style'), 'AccentOutline.TButton')
+        self.assertEqual(buttons['Ausgewählte UDTs exportieren']._kw.get('style'), 'Accent.TButton')
+        for text in ('STEP 7 Symbole exportieren (SIMATIC Manager)', 'Ausgewählte UDTs exportieren', 'EN', 'Alles', 'Nichts'):
+            events = [c.args[0] for c in buttons[text].bind.call_args_list]
+            self.assertIn('<Enter>', events, text); self.assertIn('<Leave>', events, text)
+        states = [c.kwargs.get('state') for c in s7.configure.call_args_list]
+        self.assertTrue(states and states[-1] == 'normal')    # an die Auswahlzahl gekoppelt wie der UDT-Button
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

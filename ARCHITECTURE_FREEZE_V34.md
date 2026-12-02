@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Gültig ab | V3.2 (14.10.2026) |
-| Codebasis | `IODD_to_UDT_Builder_V33.py` (einzige Quelle) |
-| Ergänzende Doku | Modulkopf der Python-Datei (KI_ARCHITECTURE), `KI_ARCHITECTURE_V33.md`, `CODE_REVIEW_V33.md` |
+| Gültig ab | V3.2 (14.10.2026), ergänzt V3.4 (02.12.2026) |
+| Codebasis | `IODD_to_UDT_Builder_V34.py` (einzige Quelle) |
+| Ergänzende Doku | Modulkopf der Python-Datei (KI_ARCHITECTURE), `KI_ARCHITECTURE_V34.md`, `CODE_REVIEW_V34.md` |
 | Zweck | Legt fest, was sich bei Weiterentwicklungen **nicht** ohne ausdrückliche Entscheidung des Nutzers ändern darf |
 
 Diese Datei richtet sich an Menschen und an KI-Assistenten, die das Tool weiterentwickeln. **Vor jeder Änderung vollständig lesen.**
@@ -114,7 +114,7 @@ Zeile 2:  builder_row
           ├ UDT-Kommentar (2/3)              ├ TIA Attribute (oben)
           │  Elemente, Listen 1-4 / 5-8      └ Export (darunter, 1/3)
           │  Trennzeichen 1-5 / 5-8             Feldnamenstil + Live-Beispiel
-          │  Vorschau (+ Unit in Klammern)      CSV | Excel
+          │  Vorschau (+ Unit in Klammern)      CSV | Excel | STEP 7 Symbole
           │                                     [UDT-Export-Einstellungen]  (AccentOutline)
           │                                     Kurzinfo der Einstellungen
           │                                     [   UDT exportieren   ]     (Accent)
@@ -171,6 +171,7 @@ Nur die Python-Standardbibliothek (3.9+). `openpyxl` ist optional und wird erst 
 - Gradient/Offset zusätzlich in CSV und als GUI-Tabellenspalte.
 - `displayFormat` (Nachkommastellen) in den Skalierungskommentar.
 - Visuelle Prüfung unter Windows, Import- und Offsetprüfung im TIA Portal, Test mit echten IODD-Paketen.
+- STEP 7 Symbolexport (V3.4): Einfügen aus Excel und SDF-Import im SIMATIC Manager V5.7 noch nicht real geprüft.
 
 ---
 
@@ -181,4 +182,5 @@ Nur die Python-Standardbibliothek (3.9+). `openpyxl` ist optional und wird erst 
 | V2.9 | 14.10.2026 | Erstfassung |
 | V3.0 | 14.10.2026 | Gegen den Code abgeglichen. Neu: Sprache der UDT-Inhalte = Exportsprache (PQI-Ausnahme dokumentiert), `scaling` ausdrücklich kein Standardbaustein, `DEFAULT_COMMENT_PARTS`, Button „UDT-Export-Einstellungen“ mit `AccentOutline.TButton`, Verbot direkter `messagebox`-Aufrufe, Teststubs mit echten Standardwerten. |
 | V3.1 | 14.10.2026 | Vom Nutzer freigegebene Änderung an 2.3: PQI-Kommentare folgen ebenfalls der Exportsprache. Ausnahme entfernt, offene Abstimmung geschlossen. |
+| V3.4 | 02.12.2026 | Auf Wunsch des Nutzers: dritter Button „STEP 7 Symbole“ in der Exportzeile (2.7). Neuer Export einer Symboltabelle für SIMATIC Manager V5.7 (Excel mit Startadressen in B1/B2 und Skalierungsspalten + SDF), im Paket-/Sprachfenster als eigener Button „STEP 7 Symbole exportieren (SIMATIC Manager)“ neben dem UDT-Export (2.6 unverändert; Mnemonik nach gewählter Sprache, DE = E/A, sonst I/Q); Tooltips topmost mit Umbruch; Adressen = Startbyte + UDT-Position (2.2), Feldnamen/PQI wie im UDT. Keine neuen Konfigurationsschlüssel, UDT-Ausgabe unverändert. |
 | V3.2 | 14.10.2026 | Vom Nutzer vorgegebene Standardkonfiguration eingefroren (`DEFAULT_CONFIG`): `scaling` jetzt Standardbaustein, 5 Trennzeichen, PQI-Modus „mit und ohne“, Präfix `type_`. Regel „scaling kein Standard“ aufgehoben. |

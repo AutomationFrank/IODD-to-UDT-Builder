@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IODD to UDT Builder V3.3  (Datei: IODD_to_UDT_Builder_V33.py)
+"""IODD to UDT Builder V3.4  (Datei: IODD_to_UDT_Builder_V34.py)
 
 =====================================================================================
 KI_ARCHITECTURE – Beschreibung fuer KI-Assistenten, die dieses Tool weiterentwickeln
@@ -10,7 +10,7 @@ bevor du etwas aenderst. Externe Doku (KI_ARCHITECTURE_Vxx.md, CODE_REVIEW_Vxx.m
 ZWECK
   Tkinter-Desktop-Tool (Windows, Python 3.9+). Liest IO-Link-IODD-Dateien (XML oder ZIP-Pakete,
   einzeln oder als Bulk), analysiert ProcessData IN/OUT und erzeugt Siemens-TIA-Portal-UDTs
-  (SCL-Quelltext *.udt, S7-1500), CSV- und Excel-Analysen. Zielgruppe: ifm-Vertrieb/Applikation.
+  (SCL-Quelltext *.udt, S7-1500), CSV- und Excel-Analysen, STEP 7 V5.x Symboltabelle (Excel + SDF). Zielgruppe: ifm-Vertrieb/Applikation.
 
 ABHAENGIGKEITEN
   Nur Standardbibliothek. Optional openpyxl (nur Excel-Export, wird lazy importiert).
@@ -32,6 +32,8 @@ ARCHITEKTUR (oben nach unten in dieser Datei)
 DATENFLUSS
   XML/ZIP -> parse_iodd_file -> parse_process_data_section -> FieldInfo -> BitLayoutBuilder.build_layout
   -> layout_in / layout_out -> Tabellen/Bitmaps/Kollisionen -> generate_udt_code / CSV / Excel.
+  STEP 7 Symbole (V3.4): _s7_symbol_rows nutzt _expand_udt_fields -> Adresse = Startbyte + UDT-Position,
+  Symbole und UDT treffen also dasselbe Byte/Bit. Startadressen/Mnemonik/Praefix nur fuer die Sitzung (keine Konfig).
 
 LADEPFADE (es gibt genau diese drei, keine weiteren anlegen)
   1. XML lokal:  browse_files -> Haupt-XML (ohne Sprachsuffix) + optional Uebersetzung *-xx.xml.
@@ -54,7 +56,7 @@ GUI-AUFBAU (V2.9)
   werden in _refresh_comment_builder_ui neu aufgebaut.
 
 ARCHITECTURE FREEZE (ab V3.0)
-  ARCHITECTURE_FREEZE_V33.md im selben Ordner ist VERBINDLICH. Eingefrorene Vertraege (UDT-Format,
+  ARCHITECTURE_FREEZE_V34.md im selben Ordner ist VERBINDLICH. Eingefrorene Vertraege (UDT-Format,
   Bitkoordinaten, Fachregeln, Dateinamen, Konfigurationsschluessel, Ladepfade, GUI-Grundstruktur,
   UI-Regeln, Laufzeitverhalten, Abhaengigkeiten) nur nach ausdruecklicher Freigabe des Nutzers aendern.
   Immer von der zuletzt freigegebenen Version ausgehen, nie von aelteren Staenden.
@@ -106,7 +108,7 @@ GRENZEN
 """
 import csv
 
-# Doku im selben Ordner: ARCHITECTURE_FREEZE_V33.md (verbindlich), KI_ARCHITECTURE_V33.md, CODE_REVIEW_V33.md.
+# Doku im selben Ordner: ARCHITECTURE_FREEZE_V34.md (verbindlich), KI_ARCHITECTURE_V34.md, CODE_REVIEW_V34.md.
 import json
 import unicodedata
 import os
@@ -254,21 +256,33 @@ _mb = _ParentedMessageBox()
 class _ToolTip:
     """Minimaler Tooltip fuer Tk/ttk-Widgets."""
 
+    WRAP = 420
+
     def __init__(self, widget, text: str):
         self.widget, self.text, self.tip = widget, text, None
-        widget.bind('<Enter>', self._show)
-        widget.bind('<Leave>', self._hide)
+        widget.bind('<Enter>', self._show, add='+')
+        widget.bind('<Leave>', self._hide, add='+')
+        widget.bind('<ButtonPress>', self._hide, add='+')
 
     def _show(self, _event=None):
         if self.tip or not self.text:
             return
         self.tip = tk.Toplevel(self.widget)
         self.tip.wm_overrideredirect(True)
+        try:
+            self.tip.wm_attributes('-topmost', True)   # sonst hinter modalen Dialogen (grab_set) verdeckt
+        except Exception:
+            pass
+        tk.Label(self.tip, text=self.text, background=IFM['bg_hover'], foreground=IFM['fg'], justify='left',
+                 wraplength=self.WRAP, relief='solid', borderwidth=1, padx=6, pady=3).pack()
         x = self.widget.winfo_rootx() + 12
         y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        try:
+            screen_w = int(self.widget.winfo_screenwidth())
+            x = max(0, min(x, screen_w - self.WRAP - 20))
+        except Exception:
+            pass
         self.tip.wm_geometry(f'+{x}+{y}')
-        tk.Label(self.tip, text=self.text, background=IFM['bg_hover'], foreground=IFM['fg'],
-                 relief='solid', borderwidth=1, padx=6, pady=3).pack()
 
     def _hide(self, _event=None):
         if self.tip is not None:
@@ -277,7 +291,7 @@ class _ToolTip:
 
 
 APP_NAME = 'IODD to UDT Builder'
-APP_VERSION = '3.3'
+APP_VERSION = '3.4'
 
 IODD_NS = {'iodd': 'http://www.io-link.com/IODD/2010/10'}
 SUPPORTED_IODD_NAMESPACES = (
@@ -824,6 +838,7 @@ class BitLayoutApp:
                 'file_frame': 'IODD lokal laden',
                 'file_hint': 'XML: Haupt-XML (Englisch) und eine Übersetzung *-de.xml usw. gemeinsam markieren (Strg + Klick) – die Übersetzung wird verwendet.  ZIP: ein oder mehrere IODD-Pakete wählen – danach öffnet sich die Paket- und Sprachauswahl (Bulk-Export).',
                 'export_excel': 'Excel exportieren',
+                'export_s7': 'STEP 7 Symbole',
                 'export_settings': 'UDT-Export-Einstellungen',
                 'browse_files': 'XML / ZIP auswählen',
                 'iodd_label': 'IODD:',
@@ -913,6 +928,7 @@ class BitLayoutApp:
                 'file_frame': 'Load local IODD',
                 'file_hint': 'XML: select the main XML (English) and one translation *-de.xml etc. together (Ctrl + click) – the translation is used.  ZIP: select one or more IODD packages – a package and language selection opens afterwards (bulk export).',
                 'export_excel': 'Export Excel',
+                'export_s7': 'STEP 7 symbols',
                 'export_settings': 'UDT export settings',
                 'browse_files': 'Select XML / ZIP',
                 'iodd_label': 'IODD:',
@@ -1050,7 +1066,7 @@ class BitLayoutApp:
     def _build_tool_info_text(self) -> str:
         return (
             f'{APP_NAME} V{APP_VERSION}\n'
-            'Basis / Base: 2026-04-14; Revision V3.3: 2026-11-27\n\n'
+            'Basis / Base: 2026-04-14; Revision V3.4: 2026-12-02\n\n'
             'Deutsch:\n'
             f'{APP_NAME} unterstützt beim Einlesen und Analysieren von IODD-Dateien sowie beim Aufbereiten von Prozessdaten für SPS-nahe Weiterverarbeitung. '
             'Das Tool zeigt ProcessData IN/OUT, Bitbelegungen, Kollisionen und Geräteinformationen an und kann daraus CSV- und UDT-Dateien erzeugen.\n\n'
@@ -1340,6 +1356,8 @@ class BitLayoutApp:
         self.export_csv_button.configure(text=self.tr('export_csv'))
         if hasattr(self, 'export_excel_button'):
             self.export_excel_button.configure(text=self.tr('export_excel'))
+        if hasattr(self, 'export_s7_button'):
+            self.export_s7_button.configure(text=self.tr('export_s7'))
         if hasattr(self, 'export_settings_button'):
             self.export_settings_button.configure(text=self.tr('export_settings'))
         if hasattr(self, 'file_hint_label'):
@@ -1965,10 +1983,16 @@ class BitLayoutApp:
         data_export_row.grid(row=3, column=0, sticky='ew')
         data_export_row.columnconfigure(0, weight=1)
         data_export_row.columnconfigure(1, weight=1)
+        data_export_row.columnconfigure(2, weight=1)
         self.export_csv_button = ttk.Button(data_export_row, text='CSV exportieren', command=self.export_csv_bundle)
         self.export_csv_button.grid(row=0, column=0, sticky='ew', padx=(0, 3))
         self.export_excel_button = ttk.Button(data_export_row, text='Excel exportieren', command=self.export_excel_workbook)
-        self.export_excel_button.grid(row=0, column=1, sticky='ew', padx=(3, 0))
+        self.export_excel_button.grid(row=0, column=1, sticky='ew', padx=3)
+        # V3.4: Symboltabelle fuer SIMATIC Manager V5.7 (Excel + SDF)
+        self.export_s7_button = ttk.Button(data_export_row, text='STEP 7 Symbole', command=self.show_s7_symbol_export)
+        self.export_s7_button.grid(row=0, column=2, sticky='ew', padx=(3, 0))
+        _ToolTip(self.export_s7_button, 'Symboltabelle für SIMATIC Manager V5.7 (STEP 7 classic): Excel + SDF / '
+                                        'symbol table for SIMATIC Manager V5.7: Excel + SDF')
         # V3.0: eigene Zeile direkt ueber 'UDT exportieren', orange hervorgehoben
         self.export_settings_button = ttk.Button(self.export_frame, text='UDT-Export-Einstellungen',
                                                  command=self.show_export_settings, style='AccentOutline.TButton')
@@ -2530,6 +2554,7 @@ class BitLayoutApp:
             count = sum(var.get() for _pkg, variables in rows for var in variables.values())
             count_var.set((f'{count} Kombination(en) ausgewählt' if de else f'{count} combination(s) selected'))
             export_button.configure(state='normal' if count else 'disabled')
+            s7_button.configure(state='normal' if count else 'disabled')
 
         def toggle_language(code):
             targets = [v[code] for _p, v in rows if code in v]
@@ -2543,14 +2568,18 @@ class BitLayoutApp:
                     var.set(state)
 
         for index, code in enumerate(all_codes):
-            ttk.Button(toolbar, text=code.upper(), width=5,
-                       command=lambda c=code: toggle_language(c)).grid(row=index // per_row, column=index % per_row, padx=(0, 4), pady=2)
+            lang_button = ttk.Button(toolbar, text=code.upper(), width=5, command=lambda c=code: toggle_language(c))
+            lang_button.grid(row=index // per_row, column=index % per_row, padx=(0, 4), pady=2)
+            _ToolTip(lang_button, (f'Sprache {code.upper()} für alle IODDs an-/abwählen' if de else
+                                   f'Select/deselect language {code.upper()} for all IODDs'))
         extra_row = (len(all_codes) - 1) // per_row if all_codes else 0
         extra_col = len(all_codes) % per_row if len(all_codes) % per_row else per_row
-        ttk.Button(toolbar, text='Alles' if de else 'All', width=7,
-                   command=lambda: set_everything(True)).grid(row=extra_row, column=extra_col, padx=(16, 4), pady=2)
-        ttk.Button(toolbar, text='Nichts' if de else 'None', width=7,
-                   command=lambda: set_everything(False)).grid(row=extra_row, column=extra_col + 1, pady=2)
+        all_button = ttk.Button(toolbar, text='Alles' if de else 'All', width=7, command=lambda: set_everything(True))
+        all_button.grid(row=extra_row, column=extra_col, padx=(16, 4), pady=2)
+        _ToolTip(all_button, 'Alle Geräte in allen Sprachen auswählen' if de else 'Select all devices in all languages')
+        none_button = ttk.Button(toolbar, text='Nichts' if de else 'None', width=7, command=lambda: set_everything(False))
+        none_button.grid(row=extra_row, column=extra_col + 1, pady=2)
+        _ToolTip(none_button, 'Auswahl leeren' if de else 'Clear selection')
 
         holder = ttk.Frame(dialog)
         holder.grid(row=2, column=0, sticky='nsew', padx=12, pady=8)
@@ -2605,7 +2634,7 @@ class BitLayoutApp:
 
         def finish(action):
             settings_cleanup()
-            if action == 'export':
+            if action in ('export', 's7'):
                 result['action'] = action
                 result['choices'] = [(pkg, code) for pkg, variables in rows for code, var in variables.items() if var.get()]
                 self._save_comment_config()
@@ -2615,9 +2644,22 @@ class BitLayoutApp:
             dialog.destroy()
 
         ttk.Button(footer, text='Abbrechen' if de else 'Cancel', command=lambda: finish('')).grid(row=0, column=1, padx=(0, 6))
+        # V3.4: eigener Button fuer die STEP 7 Symboltabelle (Excel + SDF) der ausgewaehlten Kombinationen
+        s7_button = ttk.Button(footer, text=('STEP 7 Symbole exportieren (SIMATIC Manager)' if de else
+                                             'Export STEP 7 symbols (SIMATIC Manager)'),
+                               command=lambda: finish('s7'), style='AccentOutline.TButton')
+        s7_button.grid(row=0, column=2, padx=(0, 6))
+        _ToolTip(s7_button, ('Je ausgewählter Kombination Excel + SDF für die Symboltabelle von SIMATIC Manager V5.7. '
+                             'Mnemonik nach gewählter Sprache: DE = E/A, sonst I/Q. Startadresse 0, in der Excel über '
+                             'B1 (Eingänge) und B2 (Ausgänge) änderbar. Es werden keine UDTs erzeugt.' if de else
+                             'Excel + SDF for the SIMATIC Manager V5.7 symbol table per selected combination. '
+                             'Mnemonics by selected language: DE = E/A, otherwise I/Q. Start address 0, adjustable in '
+                             'the Excel file via B1 (inputs) and B2 (outputs). No UDTs are created.'))
         export_button = ttk.Button(footer, text='Ausgewählte UDTs exportieren' if de else 'Export selected UDTs',
                                    command=lambda: finish('export'), style='Accent.TButton')
-        export_button.grid(row=0, column=2)
+        export_button.grid(row=0, column=3)
+        _ToolTip(export_button, ('UDT-Dateien (.udt) für TIA Portal je ausgewählter Kombination, mit den Einstellungen oben.'
+                                 if de else 'UDT files (.udt) for TIA Portal per selected combination, using the settings above.'))
         update_count()
         dialog.protocol('WM_DELETE_WINDOW', lambda: finish(''))
 
@@ -2673,12 +2715,18 @@ class BitLayoutApp:
             return
         results, created = [], []
         used_names = set()
+        with_s7 = action == 's7'
         for pkg, code in choices:
             entry = {'vendor': pkg.get('vendor', '–'), 'product': pkg.get('product', Path(pkg['zip']).stem),
                      'revision': pkg.get('revision', '–'), 'language': code, 'files': [], 'error': ''}
             try:
                 self._load_package_language(pkg, code)
-                entry['files'] = self._export_udt_files(used_file_names=used_names)
+                if with_s7:
+                    # Mnemonik nach gewaehlter Sprache: DE -> E/A, sonst I/Q
+                    entry['files'] = self.export_s7_symbols(0, 0, 'de' if code == 'de' else 'en', '',
+                                                            used_file_names=used_names)
+                else:
+                    entry['files'] = self._export_udt_files(used_file_names=used_names)
                 created.extend(entry['files'])
             except Exception as exc:
                 entry['error'] = str(exc)
@@ -2689,7 +2737,11 @@ class BitLayoutApp:
             self._refresh_views()
         else:
             self._show_bulk_result(results)
-        summary = (f'{len(created)} UDT-Datei(en) erzeugt:' if self.current_ui_language == 'de' else f'{len(created)} UDT file(s) created:')
+        if with_s7:
+            summary = (f'{len(created)} STEP 7 Symboldatei(en) erzeugt:' if self.current_ui_language == 'de' else
+                       f'{len(created)} STEP 7 symbol file(s) created:')
+        else:
+            summary = (f'{len(created)} UDT-Datei(en) erzeugt:' if self.current_ui_language == 'de' else f'{len(created)} UDT file(s) created:')
         text = summary + '\n' + '\n'.join(created)
         if errors:
             text += '\n\n' + ('Fehler:' if self.current_ui_language == 'de' else 'Errors:') + '\n' + '\n'.join(errors)
@@ -2860,6 +2912,347 @@ class BitLayoutApp:
         except Exception as exc:
             _mb.showerror(self.tr('msg_title_error'),
                           ('Excel-Export fehlgeschlagen:\n' if self.current_ui_language == 'de' else 'Excel export failed:\n') + str(exc))
+
+    # ------------------------------------------------------------ STEP 7 V5.x Symboltabelle (V3.4)
+    S7_SYMBOL_MAX = 24       # SIMATIC Manager V5.x: Symbolname max. 24 Zeichen
+    S7_COMMENT_MAX = 80      # Kommentar max. 80 Zeichen
+    S7_MNEMONICS = {
+        'de': {'IN': ('E', 'EB', 'EW', 'ED'), 'OUT': ('A', 'AB', 'AW', 'AD')},
+        'en': {'IN': ('I', 'IB', 'IW', 'ID'), 'OUT': ('Q', 'QB', 'QW', 'QD')},
+    }
+    # TIA-Typ -> (STEP 7 V5-Typ, Bytes; 0 = Bit). Was V5.x nicht kennt (LINT, LREAL, Strings, Arrays),
+    # wird als BYTE auf dem Startbyte abgelegt; der Kommentar nennt Laenge und Originaltyp.
+    S7_CLASSIC_TYPES = {
+        'BOOL': ('BOOL', 0), 'BYTE': ('BYTE', 1), 'SINT': ('BYTE', 1), 'USINT': ('BYTE', 1),
+        'INT': ('INT', 2), 'UINT': ('WORD', 2), 'DINT': ('DINT', 4), 'UDINT': ('DWORD', 4), 'REAL': ('REAL', 4),
+    }
+    S7_PQI_BITS = (
+        (2, 'NewPar', 'PQI: Data Storage aktualisiert', 'PQI: Data Storage updated'),
+        (3, 'SubstDev', 'PQI: IO-Link Device getauscht', 'PQI: IO-Link device replaced'),
+        (4, 'PortActive', 'PQI: Port aktiv', 'PQI: port active'),
+        (5, 'DevCom', 'PQI: Device verfügbar (PREOPERATE/OPERATE)', 'PQI: device available (PREOPERATE/OPERATE)'),
+        (6, 'DevErr', 'PQI: Fehler/Warnung Device oder Port', 'PQI: error/warning device or port'),
+        (7, 'PQ', 'PQI: Prozess-Eingangsdaten gültig', 'PQI: process input data valid'),
+    )
+
+    def _s7_address(self, direction: str, size_bytes: int, byte_no: int, bit_no: int, mnemonic: str) -> str:
+        ops = self.S7_MNEMONICS.get(mnemonic, self.S7_MNEMONICS['de'])[direction]
+        if not 0 <= byte_no + max(size_bytes, 1) - 1 <= 65535:
+            raise ValueError(f'Adresse außerhalb 0..65535 / Address out of range 0..65535: {byte_no}')
+        if size_bytes == 0:
+            return f'{ops[0]} {byte_no}.{bit_no}'
+        return f'{ops[{1: 1, 2: 2, 4: 3}[size_bytes]]} {byte_no}'
+
+    def _s7_symbol_name(self, prefix: str, name: str, used: set) -> str:
+        clean = ''.join(ch for ch in f'{prefix}{name}' if ch not in '"\r\n\t').strip() or 'Symbol'
+        base = clean[:self.S7_SYMBOL_MAX]
+        existing = {u.casefold() for u in used}
+        result, n = base, 2
+        while result.casefold() in existing:
+            suffix = f'_{n}'
+            result = base[:self.S7_SYMBOL_MAX - len(suffix)] + suffix
+            n += 1
+        used.add(result)
+        return result
+
+    @classmethod
+    def _s7_comment(cls, text: str) -> str:
+        return ' '.join(str(text or '').replace('"', "'").split())[:cls.S7_COMMENT_MAX]
+
+    def _s7_scaling_text(self, entry: dict) -> str:
+        """Spalte 'Skalierung' der Symbol-Excel: z. B. 'Wert * 0.1 = mm/s' (Exportsprache)."""
+        gradient = str(entry.get('gradient') or '').strip()
+        offset = str(entry.get('offset') or '').strip()
+        unit = str(entry.get('unit') or '').strip()
+        unit = '' if unit in ('N/A', '-') else unit
+        text = 'Wert' if self._export_lang() == 'de' else 'Value'
+        base = text
+        if gradient and gradient not in ('1', '1.0'):
+            text += f' * {gradient}'
+        if offset and offset not in ('0', '0.0', '+0', '-0'):
+            text += f' {"-" if offset.startswith("-") else "+"} {offset.lstrip("+-")}'
+        if unit:
+            text += f' = {unit}'
+        return '' if text == base else text
+
+    def _s7_symbol_entries(self, mnemonic: str = 'de', prefix: str = '') -> List[dict]:
+        """Eintraege der Symboltabelle fuer SIMATIC Manager V5.x mit relativer Position im Prozessabbild.
+        Position = UDT-Position (Freeze 2.2), Symbole treffen also dasselbe Byte/Bit wie der UDT.
+        Luecken (NotUsed) bekommen kein Symbol. PQI folgt wie im UDT direkt nach dem letzten PD-IN-Byte."""
+        entries, used = [], set()
+        de = self._export_lang() == 'de'
+
+        def _add(direction, name, s7_type, size, byte_no, bit_no, comment, source=None):
+            ops = self.S7_MNEMONICS.get(mnemonic, self.S7_MNEMONICS['de'])[direction]
+            source = source or {}
+            unit = str(source.get('unit') or '').strip()
+            with_scaling = bool(source) and s7_type != 'BOOL' and not source.get('is_bit_part')
+            entries.append({
+                'symbol': self._s7_symbol_name(prefix, name, used), 'direction': direction,
+                'operand': ops[0] if size == 0 else ops[{1: 1, 2: 2, 4: 3}[size]], 'size': size,
+                'byte': byte_no, 'bit': bit_no, 'type': s7_type, 'comment': self._s7_comment(comment),
+                'scaling': self._s7_scaling_text(source) if with_scaling else '',
+                'gradient': str(source.get('gradient') or '').strip(), 'offset': str(source.get('offset') or '').strip(),
+                'unit': '' if unit in ('N/A', '-') else unit,
+            })
+
+        for layout in (self.layout_in, self.layout_out):
+            if layout is None:
+                continue
+            self._validate_export_layout(layout)
+            for entry in self._expand_udt_fields(layout):
+                bit_offset, bit_length = int(entry['udt_bit_offset']), int(entry['bit_length'])
+                comment = entry.get('force_comment') or self._build_udt_comment(entry)
+                if entry.get('force_type') == 'BYTE':
+                    s7_type, size = 'BYTE', 1
+                elif bit_length == 1:
+                    s7_type, size = 'BOOL', 0
+                else:
+                    tia_type, _, is_array, _ = DataTypeMapper.map_iodd_to_s7(entry['data_type'], bit_length)
+                    classic = None if is_array else self.S7_CLASSIC_TYPES.get(tia_type)
+                    if classic:
+                        s7_type, size = classic
+                    else:
+                        s7_type, size = 'BYTE', 1
+                        nbytes = bit_length // 8
+                        original = 'ARRAY' if is_array else tia_type
+                        comment = (f'[{nbytes} Byte ab hier, {original}] ' if de else
+                                   f'[{nbytes} bytes from here, {original}] ') + comment
+                source = None if entry.get('force_type') else entry
+                _add(layout.direction, entry['name'], s7_type, size, bit_offset // 8, bit_offset % 8, comment, source)
+            if layout.direction == 'IN' and self.pqi_export_mode_var.get() != 'without':
+                pqi_byte = (layout.total_bits + 7) // 8
+                if self.pqi_format_var.get() == 'byte':
+                    name = self._format_udt_field_name('PQI', 'UIntegerT', 8, add_prefix=True)
+                    comment = ('Port Qualifier Information; Bit 7=PQ, 6=DevErr, 5=DevCom, 4=PortActive, 3=SubstDev, 2=NewPar'
+                               if de else
+                               'Port Qualifier Information; bit 7=PQ, 6=DevErr, 5=DevCom, 4=PortActive, 3=SubstDev, 2=NewPar')
+                    _add('IN', name, 'BYTE', 1, pqi_byte, 0, comment)
+                else:
+                    for bit, label, text_de, text_en in self.S7_PQI_BITS:
+                        name = self._format_udt_field_name(f'PQI_{label}', 'BooleanT', 1, add_prefix=True)
+                        _add('IN', name, 'BOOL', 0, pqi_byte, bit, text_de if de else text_en)
+        return entries
+
+    def _s7_symbol_rows(self, start_in: int = 0, start_out: int = 0, mnemonic: str = 'de', prefix: str = '') -> List[list]:
+        """Symboltabelle als [Symbol, Adresse, Datentyp, Kommentar] mit festen Startadressen (fuer SDF)."""
+        rows = []
+        for e in self._s7_symbol_entries(mnemonic, prefix):
+            start = start_in if e['direction'] == 'IN' else start_out
+            address = self._s7_address(e['direction'], e['size'], start + e['byte'], e['bit'], mnemonic)
+            rows.append([e['symbol'], address, e['type'], e['comment']])
+        return rows
+
+    @staticmethod
+    def _s7_address_formula(entry: dict, start_cell: str) -> str:
+        """Excel-Formel der Adresse: Operand + (Startadresse-Zelle + Byte) [+ .Bit]."""
+        formula = f'="{entry["operand"]} "&({start_cell}+{entry["byte"]})'
+        if entry['size'] == 0:
+            formula += f'&".{entry["bit"]}"'
+        return formula
+
+    @staticmethod
+    def _s7_number(text: str):
+        try:
+            value = float(str(text).replace(',', '.'))
+        except (TypeError, ValueError):
+            return text or None
+        return int(value) if value.is_integer() else value
+
+    @classmethod
+    def _s7_sdf_text(cls, rows: List[list]) -> str:
+        """SDF-Format des Symbol-Editors: "Symbol","Adresse","Datentyp","Kommentar" mit festen Feldbreiten 24/12/10/80."""
+        widths = (cls.S7_SYMBOL_MAX, 12, 10, cls.S7_COMMENT_MAX)
+        return ''.join(','.join('"' + str(value).replace('"', "'")[:w].ljust(w) + '"' for value, w in zip(row, widths)) + '\r\n'
+                       for row in rows)
+
+    def _s7_export_base(self) -> str:
+        layout = self.layout_in or self.layout_out
+        return self._build_export_basename(layout, False).replace('PdIn', '').replace('PdOut', '') + '_S7_Symbole'
+
+    def export_s7_symbols(self, start_in: int = 0, start_out: int = 0, mnemonic: str = 'de', prefix: str = '',
+                          used_file_names=None) -> List[str]:
+        """Schreibt <Basis>_S7_Symbole.xlsx (zum Kopieren in die Symboltabelle) und .sdf (Import). Liefert die Dateinamen.
+        used_file_names (Bulk): gleiche Basisnamen in einem Lauf erhalten _2, _3 ..."""
+        rows = self._s7_symbol_rows(start_in, start_out, mnemonic, prefix)   # prueft auch den Adressbereich
+        entries = self._s7_symbol_entries(mnemonic, prefix)
+        base_name = self._s7_export_base()
+        if used_file_names is not None:
+            base_name = self._ensure_unique_identifier(base_name, used_file_names)
+        base = Path(self.downloads_path) / base_name
+        created = []
+        sdf_path = base.with_suffix('.sdf')
+        sdf_path.write_bytes(self._s7_sdf_text(rows).encode('cp1252', errors='replace'))
+        created.append(sdf_path.name)
+        try:
+            from openpyxl import Workbook
+            from openpyxl.styles import Font, PatternFill
+            from openpyxl.worksheet.datavalidation import DataValidation
+        except ImportError:
+            return created
+        de = self.current_ui_language == 'de'
+        ops = self.S7_MNEMONICS.get(mnemonic, self.S7_MNEMONICS['de'])
+        workbook = Workbook()
+        ws = workbook.active
+        ws.title = 'Symbole' if de else 'Symbols'
+        header_fill = PatternFill('solid', fgColor='A8621C')
+        input_fill = PatternFill('solid', fgColor='FFF2CC')
+        # Zeile 1/2: Startadressen als Eingabezellen; alle Adressen rechnen per Formel damit (B1 = IN, B2 = OUT)
+        ws['A1'] = f'Startadresse Eingänge ({ops["IN"][0]})' if de else f'Start address inputs ({ops["IN"][0]})'
+        ws['B1'] = start_in
+        ws['A2'] = f'Startadresse Ausgänge ({ops["OUT"][0]})' if de else f'Start address outputs ({ops["OUT"][0]})'
+        ws['B2'] = start_out
+        ws['C1'] = ('<- Startadressen hier ändern, die Adressen in Spalte B werden neu berechnet.' if de else
+                    '<- Change the start addresses here, the addresses in column B are recalculated.')
+        ws['C2'] = ('Für die Symboltabelle nur Spalten A–D ab Zeile 5 kopieren.' if de else
+                    'For the symbol table copy only columns A–D from row 5.')
+        validation = DataValidation(type='whole', operator='between', formula1='0', formula2='65535',
+                                    allow_blank=False, showErrorMessage=True, error='0..65535')
+        ws.add_data_validation(validation)
+        for cell in (ws['B1'], ws['B2']):
+            cell.fill = input_fill
+            cell.font = Font(bold=True)
+            validation.add(cell)
+        ws['A1'].font = Font(bold=True)
+        ws['A2'].font = Font(bold=True)
+        header = (['Symbol', 'Adresse', 'Datentyp', 'Kommentar', 'Skalierung', 'Gradient', 'Offset', 'Einheit'] if de else
+                  ['Symbol', 'Address', 'Data type', 'Comment', 'Scaling', 'Gradient', 'Offset', 'Unit'])
+        for col, title in enumerate(header, start=1):
+            cell = ws.cell(row=4, column=col, value=title)
+            cell.font = Font(bold=True, color='FFFFFF')
+            cell.fill = header_fill
+        for row_no, e in enumerate(entries, start=5):
+            ws.cell(row=row_no, column=1, value=e['symbol'])
+            ws.cell(row=row_no, column=2, value=self._s7_address_formula(e, '$B$1' if e['direction'] == 'IN' else '$B$2'))
+            ws.cell(row=row_no, column=3, value=e['type'])
+            ws.cell(row=row_no, column=4, value=e['comment'])
+            if e['scaling']:
+                ws.cell(row=row_no, column=5, value=e['scaling'])
+                ws.cell(row=row_no, column=6, value=self._s7_number(e['gradient'] or '1'))
+                ws.cell(row=row_no, column=7, value=self._s7_number(e['offset'] or '0'))
+                ws.cell(row=row_no, column=8, value=e['unit'] or None)
+        ws.freeze_panes = 'A5'
+        for column, width in zip('ABCDEFGH', (30, 12, 10, 82, 28, 10, 10, 10)):
+            ws.column_dimensions[column].width = width
+        info = workbook.create_sheet('Info')
+        info_rows = [
+            ['Tool', f'{APP_NAME} V{APP_VERSION}'],
+            ['Device', self.device_info.get('device_name', '')],
+            ['Start IN', 'Tabelle Symbole, Zelle B1' if de else 'Sheet Symbols, cell B1'],
+            ['Start OUT', 'Tabelle Symbole, Zelle B2' if de else 'Sheet Symbols, cell B2'],
+            ['SDF', (f'Startadressen fest {start_in} / {start_out} (Stand beim Export)' if de else
+                     f'Start addresses fixed {start_in} / {start_out} (as exported)')],
+            ['Mnemonik' if de else 'Mnemonics', 'Deutsch (E/A)' if mnemonic == 'de' else 'English (I/Q)'],
+            ['Präfix' if de else 'Prefix', prefix],
+            ['', ''],
+            ['Kopieren' if de else 'Copy',
+             'Spalten A–D ab Zeile 5 markieren, kopieren und im Symbol-Editor (SIMATIC Manager V5.7) in die Spalte „Symbol“ einfügen.'
+             if de else 'Select columns A–D from row 5, copy them and paste them into the "Symbol" column of the Symbol Editor (SIMATIC Manager V5.7).'],
+            ['Import',
+             f'Alternativ im Symbol-Editor: Tabelle > Importieren > {sdf_path.name}' if de else
+             f'Alternatively in the Symbol Editor: Symbol Table > Import > {sdf_path.name}'],
+            ['Hinweis' if de else 'Note',
+             'Mnemonik der Adressen muss zur Einstellung im SIMATIC Manager passen (Extras > Einstellungen > Sprache).' if de else
+             'Address mnemonics must match the SIMATIC Manager setting (Options > Customize > Language).'],
+        ]
+        for row in info_rows:
+            info.append(row)
+        info.column_dimensions['A'].width = 14
+        info.column_dimensions['B'].width = 110
+        xlsx_path = base.with_suffix('.xlsx')
+        workbook.save(xlsx_path)
+        created.insert(0, xlsx_path.name)
+        return created
+
+    def _ensure_s7_vars(self):
+        """Einstellungen des STEP 7 Symbolexports – nur fuer die laufende Sitzung (bewusst keine Konfig, Freeze 2.5)."""
+        if not hasattr(self, 's7_start_in_var'):
+            self.s7_start_in_var = tk.StringVar(value='0')
+            self.s7_start_out_var = tk.StringVar(value='0')
+            self.s7_mnemonic_var = tk.StringVar(value='de' if self.current_ui_language == 'de' else 'en')
+            self.s7_prefix_var = tk.StringVar(value='')
+
+    def show_s7_symbol_export(self):
+        """Dialog: Startadressen, Mnemonik, Praefix -> export_s7_symbols. Werte gelten fuer die laufende Sitzung."""
+        if not self.layout_in and not self.layout_out:
+            _mb.showwarning(self.tr('msg_title_notice'), self.tr('msg_load_iodd_first'))
+            return
+        de = self.current_ui_language == 'de'
+        self._ensure_s7_vars()
+        dialog = tk.Toplevel(self.root)
+        dialog.title('STEP 7 Symboltabelle (SIMATIC Manager V5.7)' if de else 'STEP 7 symbol table (SIMATIC Manager V5.7)')
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        frame = ttk.Frame(dialog, padding=12)
+        frame.grid(row=0, column=0, sticky='nsew')
+        row = 0
+        if self.layout_in:
+            ttk.Label(frame, text='Startadresse Eingänge (Byte):' if de else 'Start address inputs (byte):').grid(
+                row=row, column=0, sticky='w', pady=2)
+            ttk.Entry(frame, textvariable=self.s7_start_in_var, width=8).grid(row=row, column=1, sticky='w', padx=(8, 0), pady=2)
+            row += 1
+        if self.layout_out:
+            ttk.Label(frame, text='Startadresse Ausgänge (Byte):' if de else 'Start address outputs (byte):').grid(
+                row=row, column=0, sticky='w', pady=2)
+            ttk.Entry(frame, textvariable=self.s7_start_out_var, width=8).grid(row=row, column=1, sticky='w', padx=(8, 0), pady=2)
+            row += 1
+        ttk.Label(frame, text='Mnemonik:' if de else 'Mnemonics:').grid(row=row, column=0, sticky='w', pady=2)
+        mnemonic_row = ttk.Frame(frame)
+        mnemonic_row.grid(row=row, column=1, sticky='w', padx=(8, 0), pady=2)
+        ttk.Radiobutton(mnemonic_row, text='Deutsch (E / A)', value='de', variable=self.s7_mnemonic_var).grid(row=0, column=0, sticky='w')
+        ttk.Radiobutton(mnemonic_row, text='English (I / Q)', value='en', variable=self.s7_mnemonic_var).grid(
+            row=0, column=1, sticky='w', padx=(10, 0))
+        row += 1
+        ttk.Label(frame, text='Symbol-Präfix (optional):' if de else 'Symbol prefix (optional):').grid(row=row, column=0, sticky='w', pady=2)
+        ttk.Entry(frame, textvariable=self.s7_prefix_var, width=12).grid(row=row, column=1, sticky='w', padx=(8, 0), pady=2)
+        row += 1
+        ttk.Label(frame, style='Hint.TLabel', wraplength=420, justify='left',
+                  text=('Erzeugt eine Excel-Datei (Zeilen kopieren und in die Symboltabelle einfügen) und eine SDF-Datei '
+                        '(Symbol-Editor: Tabelle > Importieren). Symbolnamen max. 24, Kommentare max. 80 Zeichen. '
+                        'Feldnamen und PQI wie in den UDT-Export-Einstellungen.' if de else
+                        'Creates an Excel file (copy the rows and paste them into the symbol table) and an SDF file '
+                        '(Symbol Editor: Symbol Table > Import). Symbol names max. 24, comments max. 80 characters. '
+                        'Field names and PQI as in the UDT export settings.')).grid(
+            row=row, column=0, columnspan=2, sticky='w', pady=(8, 0))
+        row += 1
+
+        def _parse_start(var):
+            text = str(var.get()).strip()
+            if not text.isdigit() or int(text) > 65535:
+                raise ValueError(text)
+            return int(text)
+
+        def _do_export():
+            try:
+                start_in, start_out = _parse_start(self.s7_start_in_var), _parse_start(self.s7_start_out_var)
+            except ValueError:
+                _mb.showerror(self.tr('msg_title_error'),
+                              'Startadresse muss eine Zahl von 0 bis 65535 sein.' if de else
+                              'Start address must be a number from 0 to 65535.')
+                return
+            dialog.destroy()
+            try:
+                created = self.export_s7_symbols(start_in, start_out, self.s7_mnemonic_var.get(), self.s7_prefix_var.get().strip())
+            except Exception as exc:
+                _mb.showerror(self.tr('msg_title_error'),
+                              ('STEP 7 Symbolexport fehlgeschlagen:\n' if de else 'STEP 7 symbol export failed:\n') + str(exc))
+                return
+            self.status_var.set(('STEP 7 Symbole exportiert: ' if de else 'STEP 7 symbols exported: ') + ', '.join(created))
+            note = ''
+            if not any(name.endswith('.xlsx') for name in created):
+                note = ('\n\nFür die Excel-Datei wird openpyxl benötigt (py -m pip install openpyxl).' if de else
+                        '\n\nThe Excel file requires openpyxl (py -m pip install openpyxl).')
+            _mb.showinfo(self.tr('msg_title_export'),
+                         ('Dateien erzeugt:\n' if de else 'Files created:\n') + '\n'.join(created) + note)
+
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=row, column=0, columnspan=2, sticky='e', pady=(12, 0))
+        ttk.Button(buttons, text='Abbrechen' if de else 'Cancel', command=dialog.destroy).grid(row=0, column=0, padx=(0, 6))
+        ttk.Button(buttons, text='Exportieren' if de else 'Export', command=_do_export, style='Accent.TButton').grid(row=0, column=1)
+        dialog.protocol('WM_DELETE_WINDOW', dialog.destroy)
+        self._center_window(dialog)
+        dialog.grab_set()
+        dialog.focus_force()
 
     def browse_files(self):
         de = self.current_ui_language == 'de'

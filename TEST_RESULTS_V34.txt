@@ -1,4 +1,4 @@
-Testlauf 27.11.2026 11:10 – Python 3.11.9
+Testlauf 02.12.2026 15:25 – Python 3.11.9
 
 == Kern-Tests ==
 test_app_name_without_underscores (__main__.Core.test_app_name_without_underscores) ... ok
@@ -44,6 +44,22 @@ test_pqi_off (__main__.Core.test_pqi_off) ... ok
 test_pqi_only_in (__main__.Core.test_pqi_only_in) ... ok
 test_pqi_other_export_language_is_english (__main__.Core.test_pqi_other_export_language_is_english) ... ok
 test_pqi_partial_byte (__main__.Core.test_pqi_partial_byte) ... ok
+test_s7_address_formula (__main__.Core.test_s7_address_formula) ... ok
+test_s7_address_range_checked (__main__.Core.test_s7_address_range_checked) ... ok
+test_s7_bits_follow_udt_position (__main__.Core.test_s7_bits_follow_udt_position) ... ok
+test_s7_bulk_action_mnemonic_by_language (__main__.Core.test_s7_bulk_action_mnemonic_by_language) ... ok
+test_s7_bulk_udt_export_without_symbols (__main__.Core.test_s7_bulk_udt_export_without_symbols) ... ok
+test_s7_classic_types (__main__.Core.test_s7_classic_types) ... ok
+test_s7_comment_limits (__main__.Core.test_s7_comment_limits) ... ok
+test_s7_entries_relative_and_scaling (__main__.Core.test_s7_entries_relative_and_scaling) ... ok
+test_s7_export_files (__main__.Core.test_s7_export_files) ... ok
+test_s7_names_24_chars_unique_and_prefix (__main__.Core.test_s7_names_24_chars_unique_and_prefix) ... ok
+test_s7_output_mnemonics (__main__.Core.test_s7_output_mnemonics) ... ok
+test_s7_pqi_bits_after_process_data (__main__.Core.test_s7_pqi_bits_after_process_data) ... ok
+test_s7_scaling_only_for_values (__main__.Core.test_s7_scaling_only_for_values) ... ok
+test_s7_sdf_fixed_widths (__main__.Core.test_s7_sdf_fixed_widths) ... ok
+test_s7_unsupported_type_as_byte_with_note (__main__.Core.test_s7_unsupported_type_as_byte_with_note) ... ok
+test_s7_word_address_with_start (__main__.Core.test_s7_word_address_with_start) ... ok
 test_scaling_comment (__main__.Core.test_scaling_comment) ... ok
 test_scaling_english_by_default_even_with_german_ui (__main__.Core.test_scaling_english_by_default_even_with_german_ui) ... ok
 test_scaling_german_only_for_german_export (__main__.Core.test_scaling_german_only_for_german_export) ... ok
@@ -67,11 +83,11 @@ test_two_xml_uses_translation (__main__.Core.test_two_xml_uses_translation) ... 
 test_zip_traversal_rejected (__main__.Core.test_zip_traversal_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 64 tests in 0.140s
+Ran 80 tests in 0.354s
 
 OK
 
-== GUI-Tests ==
+== GUI-Smoke-Tests ==
 test_browse_routes_multiple_zips_to_bulk (__main__.GuiSmoke.test_browse_routes_multiple_zips_to_bulk) ... ok
 test_build_and_language_switch (__main__.GuiSmoke.test_build_and_language_switch) ... ok
 test_bulk_result_view_clears_details (__main__.GuiSmoke.test_bulk_result_view_clears_details) ... ok
@@ -97,6 +113,11 @@ test_popup_export_settings_centered_and_traces_removed (__main__.GuiSmoke.test_p
 test_popup_language_prompt_centered (__main__.GuiSmoke.test_popup_language_prompt_centered) ... ok
 test_popup_startup_notice_centered (__main__.GuiSmoke.test_popup_startup_notice_centered) ... ok
 test_popup_tool_info_centered (__main__.GuiSmoke.test_popup_tool_info_centered) ... ok
+test_s7_button_in_bulk_popup (__main__.GuiSmoke.test_s7_button_in_bulk_popup) ... ok
+test_s7_button_next_to_excel (__main__.GuiSmoke.test_s7_button_next_to_excel) ... ok
+test_s7_dialog_centered_and_exports (__main__.GuiSmoke.test_s7_dialog_centered_and_exports) ... ok
+test_s7_dialog_rejects_invalid_start (__main__.GuiSmoke.test_s7_dialog_rejects_invalid_start) ... ok
+test_s7_without_iodd_only_warns (__main__.GuiSmoke.test_s7_without_iodd_only_warns) ... ok
 test_separator_entries_between_checkboxes (__main__.GuiSmoke.test_separator_entries_between_checkboxes) ... ok
 test_settings_dialog_title (__main__.GuiSmoke.test_settings_dialog_title) ... ok
 test_three_separate_groups (__main__.GuiSmoke.test_three_separate_groups) ... ok
@@ -104,6 +125,6 @@ test_udt_export_settings_button (__main__.GuiSmoke.test_udt_export_settings_butt
 test_window_title_without_underscores (__main__.GuiSmoke.test_window_title_without_underscores) ... ok
 
 ----------------------------------------------------------------------
-Ran 30 tests in 20.658s
+Ran 35 tests in 22.536s
 
 OK

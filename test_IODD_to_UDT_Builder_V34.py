@@ -1,4 +1,4 @@
-"""Kern-Regressionstests IODD to UDT Builder V3.3 (ohne Bildschirm; Tk-Import wird bei Bedarf ersetzt)."""
+"""Kern-Regressionstests IODD to UDT Builder V3.4 (ohne Bildschirm; Tk-Import wird bei Bedarf ersetzt)."""
 import importlib.util
 import sys
 import tempfile
@@ -17,7 +17,7 @@ except ImportError:
         sub = types.ModuleType('tkinter.' + name); setattr(tk, name, sub); sys.modules['tkinter.' + name] = sub
     sys.modules['tkinter'] = tk; sys.modules['tkinter.ttk'] = ttk
 
-path = Path(__file__).with_name('IODD_to_UDT_Builder_V33.py')
+path = Path(__file__).with_name('IODD_to_UDT_Builder_V34.py')
 spec = importlib.util.spec_from_file_location('builder', path)
 m = importlib.util.module_from_spec(spec); sys.modules['builder'] = m; spec.loader.exec_module(m)
 m.messagebox.showinfo = lambda *a, **k: None
@@ -229,7 +229,7 @@ class Core(unittest.TestCase):
         src = path.read_text(encoding='utf-8'); cls = src[src.index('class BitLayoutApp'):]
         self.assertNotIn('messagebox.show', cls.replace('_mb.show', ''))
     def test_freeze_reference_in_module(self):
-        self.assertIn('ARCHITECTURE_FREEZE_V33.md', m.__doc__); self.assertIn('_export_lang', m.__doc__)
+        self.assertIn('ARCHITECTURE_FREEZE_V34.md', m.__doc__); self.assertIn('_export_lang', m.__doc__)
 
     # ---- V2.6: Bulk
     def test_package_identity(self):
@@ -265,6 +265,127 @@ class Core(unittest.TestCase):
             a = bulk_app(d); a._load_package_language(a._discover_zip_package(make_zip(d, 'PG1704')), 'en')
             header, rows = a._excel_sheets()['ProcessData IN']
             self.assertEqual(rows[0][header.index('Gradient')], '0.1')
+
+    # ---- V3.4: STEP 7 V5.x Symboltabelle
+    def _s7_app(self, fields_in=None, fields_out=None, bits_in=16, bits_out=16, pqi=False):
+        a = app(pqi)
+        a.layout_in = m.BitLayoutBuilder.build_layout('IN', bits_in, fields_in) if fields_in else None
+        a.layout_out = m.BitLayoutBuilder.build_layout('OUT', bits_out, fields_out) if fields_out else None
+        return a
+    @staticmethod
+    def _f(name, dtype, offset, length, bits=16, direction='IN'):
+        return m.FieldInfo(direction, name, '', dtype, '', 1, offset, length, bits)
+    def test_s7_word_address_with_start(self):
+        a = self._s7_app([self._f('Temperature', 'IntegerT', 0, 16)])
+        self.assertEqual(a._s7_symbol_rows(256)[0][:3], ['Temperature', 'EW 256', 'INT'])
+        self.assertEqual(a._s7_symbol_rows(256, mnemonic='en')[0][1], 'IW 256')
+    def test_s7_bits_follow_udt_position(self):
+        # IODD bitOffset 0 = niederwertigstes Bit des letzten Bytes -> UDT Byte 1 Bit 0
+        a = self._s7_app([self._f('Switch 1', 'BooleanT', 0, 1), self._f('Switch 2', 'BooleanT', 9, 1)])
+        rows = {r[0]: r for r in a._s7_symbol_rows(10)}
+        self.assertEqual(rows['Switch1'][1:3], ['E 11.0', 'BOOL'])
+        self.assertEqual(rows['Switch2'][1], 'E 10.1')
+        udt = a.generate_udt_code('T', a.layout_in).splitlines()
+        names = [l.split('{')[0].strip() for l in udt if '{' in l]
+        self.assertEqual(names.index('Switch2'), 1); self.assertEqual(names.index('Switch1'), 8)
+    def test_s7_classic_types(self):
+        a = self._s7_app([self._f('U16', 'UIntegerT', 96, 16, 128), self._f('F32', 'Float32T', 64, 32, 128),
+                          self._f('U32', 'UIntegerT', 32, 32, 128), self._f('Big', 'IntegerT', 0, 32, 128),
+                          self._f('B8', 'UIntegerT', 120, 8, 128)], bits_in=128)
+        rows = {r[0]: r for r in a._s7_symbol_rows()}
+        self.assertEqual(rows['U16'][1:3], ['EW 2', 'WORD'])
+        self.assertEqual(rows['F32'][1:3], ['ED 4', 'REAL'])
+        self.assertEqual(rows['U32'][1:3], ['ED 8', 'DWORD'])
+        self.assertEqual(rows['Big'][1:3], ['ED 12', 'DINT'])
+        self.assertEqual(rows['B8'][1:3], ['EB 0', 'BYTE'])
+    def test_s7_unsupported_type_as_byte_with_note(self):
+        a = self._s7_app([self._f('Counter', 'IntegerT', 0, 64, 64)], bits_in=64)
+        row = a._s7_symbol_rows()[0]
+        self.assertEqual(row[1:3], ['EB 0', 'BYTE']); self.assertTrue(row[3].startswith('[8 bytes from here, LINT]'))
+    def test_s7_output_mnemonics(self):
+        a = self._s7_app(fields_out=[self._f('Setpoint', 'IntegerT', 0, 16, direction='OUT')])
+        self.assertEqual(a._s7_symbol_rows(start_out=4)[0][1], 'AW 4')
+        self.assertEqual(a._s7_symbol_rows(start_out=4, mnemonic='en')[0][1], 'QW 4')
+    def test_s7_pqi_bits_after_process_data(self):
+        a = self._s7_app([self._f('Temperature', 'IntegerT', 0, 16)], pqi=True)
+        rows = a._s7_symbol_rows(100)
+        pqi = [r for r in rows if r[0].lower().startswith('pqi')]
+        self.assertEqual(len(pqi), 6)
+        self.assertEqual([r[1] for r in pqi], [f'E 102.{b}' for b in range(2, 8)])
+        a.pqi_format_var.set('byte')
+        self.assertEqual([r[1:3] for r in a._s7_symbol_rows(100) if r[0].lower() == 'pqi'], [['EB 102', 'BYTE']])
+        a.pqi_export_mode_var.set('without')
+        self.assertFalse([r for r in a._s7_symbol_rows(100) if r[0].lower().startswith('pqi')])
+    def test_s7_names_24_chars_unique_and_prefix(self):
+        a = self._s7_app([self._f('Very long process value name one', 'BooleanT', 0, 1),
+                          self._f('Very long process value name two', 'BooleanT', 1, 1)])
+        names = [r[0] for r in a._s7_symbol_rows(prefix='B1_')]
+        self.assertTrue(all(len(n) <= 24 for n in names)); self.assertEqual(len({n.casefold() for n in names}), 2)
+        self.assertTrue(all(n.startswith('B1_') for n in names)); self.assertTrue(names[1].endswith('_2') or names[0].endswith('_2'))
+    def test_s7_comment_limits(self):
+        f = self._f('Temperature', 'IntegerT', 0, 16); f.description = 'Sehr "lange" Beschreibung ' * 10
+        row = self._s7_app([f])._s7_symbol_rows()[0]
+        self.assertLessEqual(len(row[3]), 80); self.assertNotIn('"', row[3])
+    def test_s7_address_range_checked(self):
+        with self.assertRaises(ValueError):
+            self._s7_app([self._f('Temperature', 'IntegerT', 0, 16)])._s7_symbol_rows(65535)
+    def test_s7_sdf_fixed_widths(self):
+        text = m.BitLayoutApp._s7_sdf_text([['Temperature', 'EW 256', 'INT', 'Wert'], ['X', 'E 0.0', 'BOOL', '']])
+        lines = text.split(chr(13) + chr(10))
+        self.assertEqual(lines[-1], '')
+        for line in lines[:-1]:
+            fields = line[1:-1].split('","')
+            self.assertEqual([len(x) for x in fields], [24, 12, 10, 80])
+        self.assertTrue(lines[0].startswith('"Temperature             ","EW 256      ","INT       ","Wert'))
+    def test_s7_export_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = bulk_app(d); a._load_package_language(a._discover_zip_package(make_zip(d, 'PG1704')), 'en')
+            created = a.export_s7_symbols(20, 0, 'de', '')
+            self.assertTrue(any(n.endswith('_S7_Symbole.sdf') for n in created))
+            sdf = next(Path(d).glob('*_S7_Symbole.sdf')).read_bytes().decode('cp1252')
+            self.assertIn('"EW 20       "', sdf)
+            try:
+                import openpyxl
+            except ImportError:
+                return
+            ws = openpyxl.load_workbook(next(Path(d).glob('*_S7_Symbole.xlsx'))).worksheets[0]
+            self.assertEqual(ws['B1'].value, 20); self.assertEqual(ws['B2'].value, 0)
+            row = [c.value for c in ws[5]]
+            self.assertEqual(row[:3], ['Temperature', '="EW "&($B$1+0)', 'INT'])
+            self.assertTrue(row[4].startswith('Value * 0.1')); self.assertEqual(row[5], 0.1); self.assertEqual(row[6], 0)
+    def test_s7_bulk_action_mnemonic_by_language(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = bulk_app(d)
+            a._select_bulk_languages = lambda pk: ('s7', [(pk[0], 'en'), (pk[0], 'de')])
+            a._handle_zip_files([str(make_zip(d, 'PG1704'))])
+            sdf = sorted(x.name for x in Path(d).glob('*.sdf'))
+            self.assertEqual(sdf, ['typeIfm_PG1704_de_S7_Symbole.sdf', 'typeIfm_PG1704_en_S7_Symbole.sdf'])
+            self.assertIn('"EW 0        "', (Path(d) / sdf[0]).read_bytes().decode('cp1252'))
+            self.assertIn('"IW 0        "', (Path(d) / sdf[1]).read_bytes().decode('cp1252'))
+            self.assertFalse(list(Path(d).glob('*.udt')))          # STEP 7 Button erzeugt keine UDTs
+    def test_s7_bulk_udt_export_without_symbols(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = bulk_app(d); a._select_bulk_languages = lambda pk: ('export', [(pk[0], 'en')])
+            a._handle_zip_files([str(make_zip(d, 'PG1704'))])
+            self.assertFalse(list(Path(d).glob('*.sdf'))); self.assertFalse(list(Path(d).glob('*.xlsx')))
+            self.assertEqual(len(list(Path(d).glob('*.udt'))), 1)
+    def test_s7_address_formula(self):
+        f = m.BitLayoutApp._s7_address_formula
+        self.assertEqual(f({'operand': 'E', 'byte': 3, 'bit': 5, 'size': 0}, '$B$1'), '="E "&($B$1+3)&".5"')
+        self.assertEqual(f({'operand': 'AW', 'byte': 2, 'bit': 0, 'size': 2}, '$B$2'), '="AW "&($B$2+2)')
+    def test_s7_entries_relative_and_scaling(self):
+        f = self._f('Speed', 'IntegerT', 0, 16); f.gradient = '0.01'; f.unit = 'mm/s'
+        e = self._s7_app([f])._s7_symbol_entries()[0]
+        self.assertEqual((e['operand'], e['byte'], e['type']), ('EW', 0, 'INT'))
+        self.assertEqual(e['scaling'], 'Value * 0.01 = mm/s')
+        a = self._s7_app([f]); a.current_language_code = 'de'
+        f.offset = '-5'
+        self.assertEqual(a._s7_symbol_entries()[0]['scaling'], 'Wert * 0.01 - 5 = mm/s')
+    def test_s7_scaling_only_for_values(self):
+        b = self._f('Switch', 'BooleanT', 0, 1); b.gradient = '2'; b.unit = 'mm'
+        t = self._f('Temp', 'IntegerT', 8, 8, 16); t.unit = '°C'
+        rows = {e['symbol']: e for e in self._s7_app([b, t])._s7_symbol_entries()}
+        self.assertEqual(rows['Switch']['scaling'], ''); self.assertEqual(rows['Temp']['scaling'], 'Value = °C')
 
     # ---- V2.8
     def test_app_name_without_underscores(self):

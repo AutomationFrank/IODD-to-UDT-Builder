@@ -12,32 +12,33 @@ Tkinter-Werkzeug für Windows: liest eine IO-Link-IODD (XML oder ZIP, auch mehre
 - UDT-Export mit optionalem PQI-Byte (Port Qualifier Information), Mehrbit-Felder als BOOLs oder BYTE
 - Kommentarbausteine (Einheit, Beschreibung, Bereich, Werte, Datentyp, Skalierung) frei konfigurierbar
 - Oberfläche Deutsch/Englisch; UDT-Kommentare folgen der Sprache der IODD
+- Symboltabelle für SIMATIC Manager V5.7 (STEP 7 classic): Excel zum Kopieren in den Symbol-Editor (Startadressen in der Datei änderbar, Skalierung „Wert * Gradient = Einheit“) und SDF zum Importieren, Mnemonik E/A oder I/Q; im Paket-/Sprachfenster eigener Button „STEP 7 Symbole exportieren (SIMATIC Manager)“ für alle gewählten Kombinationen (Mnemonik nach Sprache: DE = E/A, sonst I/Q)
 - Export in den Download-Ordner des Benutzers
 
 ## Starten
 Voraussetzung: Python 3.9+ (nur Standardbibliothek). Für den Excel-Export optional `openpyxl`.
 
 ```powershell
-py IODD_to_UDT_Builder_V33.py
+py IODD_to_UDT_Builder_V34.py
 ```
 
 ```powershell
 py -m pip install openpyxl
 ```
 
-Eine fertige Windows-EXE (ohne Python-Installation lauffähig, openpyxl enthalten) gibt es unter [Releases](../../releases/latest) – aktuell [IODD_to_UDT_Builder_V33.exe](../../releases/download/v3.3/IODD_to_UDT_Builder_V33.exe).
+Eine fertige Windows-EXE (ohne Python-Installation lauffähig, openpyxl enthalten) gibt es unter [Releases](../../releases/latest) – aktuell [IODD_to_UDT_Builder_V34.exe](../../releases/download/v3.4/IODD_to_UDT_Builder_V34.exe).
 
 ## Tests
 ```powershell
-py test_IODD_to_UDT_Builder_V33.py
+py test_IODD_to_UDT_Builder_V34.py
 ```
 
 ```powershell
-py test_gui_smoke_V33.py
+py test_gui_smoke_V34.py
 ```
 
 ## Weiterentwicklung
-Vor jeder Änderung `ARCHITECTURE_FREEZE_V33.md` lesen – dort sind die eingefrorenen Verträge (UDT-Format, Bitkoordinaten, Fachregeln, Dateinamen, Konfiguration) festgelegt. Ergänzend: `KI_ARCHITECTURE_V33.md`, `CODE_REVIEW_V33.md`.
+Vor jeder Änderung `ARCHITECTURE_FREEZE_V34.md` lesen – dort sind die eingefrorenen Verträge (UDT-Format, Bitkoordinaten, Fachregeln, Dateinamen, Konfiguration) festgelegt. Ergänzend: `KI_ARCHITECTURE_V34.md`, `CODE_REVIEW_V34.md`.
 
 ## Grenzen
 Kein TIA-Compiler- oder Hardwaretest. Mehrere ProcessData-Varianten, skalare ProcessData und verschachtelte RecordItems werden bewusst mit Fehler abgelehnt.
