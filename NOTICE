@@ -1,0 +1,13 @@
+IODD to UDT Builder
+Copyright 2026 Frank Populoh
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This software is not an official ifm product and is not released, supported
+or maintained by ifm electronic gmbh. "ifm" and the ifm logo are trademarks of
+ifm electronic gmbh; their use does not imply endorsement. Other names
+(e.g. IO-Link, IODD, TIA Portal) may be trademarks of their respective owners.
+
+The program uses the Python standard library and openpyxl (MIT License,
+https://foss.heptapod.net/openpyxl/openpyxl), which is not part of this
+repository and keeps its own license.

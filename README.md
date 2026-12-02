@@ -41,3 +41,6 @@ Vor jeder Änderung `ARCHITECTURE_FREEZE_V33.md` lesen – dort sind die eingefr
 
 ## Grenzen
 Kein TIA-Compiler- oder Hardwaretest. Mehrere ProcessData-Varianten, skalare ProcessData und verschachtelte RecordItems werden bewusst mit Fehler abgelehnt.
+
+## Lizenz / License
+Apache License 2.0 – siehe [LICENSE](LICENSE) und [NOTICE](NOTICE). / See [LICENSE](LICENSE) and [NOTICE](NOTICE).
