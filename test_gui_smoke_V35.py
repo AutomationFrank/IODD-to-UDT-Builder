@@ -49,7 +49,7 @@ fd.askopenfilenames = MagicMock(return_value=())
 tk.ttk, tk.filedialog, tk.messagebox = ttk, fd, mb
 sys.modules.update({'tkinter': tk, 'tkinter.ttk': ttk, 'tkinter.filedialog': fd, 'tkinter.messagebox': mb})
 
-path = Path(__file__).with_name('IODD_to_UDT_Builder_V34.py')
+path = Path(__file__).with_name('IODD_to_UDT_Builder_V35.py')
 spec = importlib.util.spec_from_file_location('gui_builder', path); m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
@@ -333,7 +333,7 @@ class GuiSmoke(unittest.TestCase):
         self.app.set_ui_language('de'); b.configure.assert_called_with(text='STEP 7 Symbole')
 
     def _open_s7_dialog(self):
-        self.app.layout_in = object(); self.app.layout_out = None
+        self.app.layout_in = m.TelegramLayout('IN', 16); self.app.layout_out = None
         self.app.export_s7_symbols = MagicMock(return_value=['x_S7_Symbole.xlsx', 'x_S7_Symbole.sdf'])
         n_w = len(created); self.app.show_s7_symbol_export()
         new = created[n_w:]
@@ -378,6 +378,92 @@ class GuiSmoke(unittest.TestCase):
             self.assertIn('<Enter>', events, text); self.assertIn('<Leave>', events, text)
         states = [c.kwargs.get('state') for c in s7.configure.call_args_list]
         self.assertTrue(states and states[-1] == 'normal')    # an die Auswahlzahl gekoppelt wie der UDT-Button
+
+    # ---- V3.5: PQI-Position und Master-/Submodul-Tabelle
+    SUBS = [{'name': 'IO-Link 4 I Byte + PQI', 'input': 4, 'output': 0, 'pqi_byte': 4},
+            {'name': 'IO-Link 8 I / 2 O Byte + PQI', 'input': 8, 'output': 2, 'pqi_byte': 8}]
+    DEVS = [{'main': 'x/A.xml', 'vendor': 'ifm', 'product': 'A', 'in_bits': 24, 'out_bits': 0},
+            {'main': 'x/B.xml', 'vendor': 'ifm', 'product': 'B', 'in_bits': 72, 'out_bits': 0},
+            {'main': 'x/C.xml', 'vendor': 'ifm', 'product': 'C', 'in_bits': 0, 'out_bits': 8}]
+
+    def _open_table(self, devices):
+        self.app.gsdml_catalog = {'AL16xx': {'family': 'AL16xx', 'masters': {'AL1602': self.SUBS}}}
+        n = len(created); closed = []; self.app.show_pqi_master_table(devices, on_close=lambda: closed.append(1)); new = created[n:]
+        dialog = [w for k, w in new if k == 'Toplevel'][0]; boxes = [w for k, w in new if k == 'ttk.Combobox']
+        buttons = {w._kw.get('text'): w._kw['command'] for k, w in new if k == 'ttk.Button'}
+        return dialog, boxes, buttons, closed
+
+    def test_master_table_select_apply_and_reopen(self):
+        dialog, boxes, buttons, closed = self._open_table(self.DEVS[:1] + self.DEVS[2:])
+        assert_centered(self, dialog); self.assertEqual(len(boxes), 3)      # alle + Master/Submodul A; C ohne Eingang
+        all_box, master, sub = boxes
+        all_box._kw['textvariable'].set('AL16xx – AL1602'); all_box.bind.call_args.args[1](None)
+        self.assertEqual(master._kw['textvariable'].get(), 'AL16xx – AL1602')
+        self.assertEqual(sub._kw['textvariable'].get(), 'IO-Link 4 I Byte + PQI')      # kleinstes passendes
+        sub._kw['textvariable'].set('IO-Link 8 I / 2 O Byte + PQI'); buttons['Übernehmen']()
+        self.assertEqual(self.app.pqi_submodule_choice, {'a.xml': {'master': 'AL16xx – AL1602',
+                         'submodule': 'IO-Link 8 I / 2 O Byte + PQI', 'pqi_byte': 8}}); self.assertEqual(closed, [1])
+        _, boxes, buttons, _ = self._open_table(self.DEVS[:1])
+        self.assertEqual(boxes[2]._kw['textvariable'].get(), 'IO-Link 8 I / 2 O Byte + PQI')
+        boxes[1]._kw['textvariable'].set('– Einstellung verwenden –'); boxes[1].bind.call_args.args[1](None); buttons['Übernehmen']()
+        self.assertEqual(self.app.pqi_submodule_choice, {})
+
+    def test_master_table_rejects_device_without_match(self):
+        dialog, boxes, buttons, closed = self._open_table(self.DEVS); mb.showerror.reset_mock()
+        boxes[0]._kw['textvariable'].set('AL16xx – AL1602'); boxes[0].bind.call_args.args[1](None)
+        buttons['Übernehmen'](); self.assertIn('B', mb.showerror.call_args.args[1])
+        self.assertEqual((self.app.pqi_submodule_choice, closed), ({}, [])); buttons['Abbrechen'](); self.assertEqual(closed, [1])
+
+    def test_master_table_without_device_warns(self):
+        mb.showwarning.reset_mock(); n = len(toplevels()); self.app.show_pqi_master_table([])
+        self.assertEqual(len(toplevels()), n); mb.showwarning.assert_called_once()
+
+    def test_gsdml_import_is_remembered_without_saving_open_settings(self):
+        import json
+        g = Path(self.tmp.name) / 'GSDML-V2.43-ifm-AL99xx-20260714.xml'; g.write_text('x', encoding='utf-8')
+        old = m.load_gsdml_file; m.load_gsdml_file = lambda path: [{'family': 'AL99xx', 'masters': {'AL9999': self.SUBS}}]
+        fd.askopenfilenames.return_value = (str(g),)
+        try:
+            _, boxes, buttons, _ = self._open_table(self.DEVS[:1]); self.app.pqi_export_mode_var.set('without')
+            buttons['GSDML importieren …']()
+        finally:
+            m.load_gsdml_file = old; fd.askopenfilenames.return_value = ()
+        cfg = json.loads(self.app.comment_config_path.read_text(encoding='utf-8'))
+        self.assertEqual((cfg['gsdml_files'], cfg['pqi_export_mode']), ([str(g)], 'both'))
+        self.assertIn('AL99xx – AL9999', boxes[0].configure.call_args.kwargs['values'])
+
+    def test_pqi_position_panel_and_cancel_restores(self):
+        for opener in (self.app.show_export_settings,
+                       lambda: self.app._select_bulk_languages([{'zip': 'x.zip', 'main': 'a.xml', 'languages': {'en': ''}, 'vendor': 'ifm',
+                                                                 'product': 'P', 'revision': '1.1', 'in_bits': 24, 'out_bits': 0}])):
+            n, n_w = len(toplevels()), len(created); opener(); new = created[n_w:]
+            texts = [str(w._kw.get('text')) for _, w in new]
+            for expected in ('PQI-Position (Eingangslänge des Submoduls im TIA Portal)', 'Automatisch', 'Master / Submodul je Gerät (GSDML) …'):
+                self.assertIn(expected, texts)
+            self.assertTrue(any('PQI-Position unbedingt prüfen' in t for t in texts))
+            self.app.pqi_input_mode_var.set('fixed'); self.app.pqi_input_length_var.set('16')
+            self.app.pqi_submodule_choice['a.xml'] = {'master': 'm', 'submodule': 's', 'pqi_byte': 8}
+            toplevels()[n].protocol.call_args.args[1]()
+            self.assertEqual((self.app.pqi_input_mode_var.get(), self.app.pqi_input_length_var.get(), self.app.pqi_submodule_choice), ('auto', '8', {}))
+            self.assertEqual(len(self.app.pqi_input_mode_var._t), 0)
+
+    def test_card_styles_only_inside_groups_and_title_text(self):
+        class W:
+            def __init__(self, kind, *children, style='', text=''):
+                self.kind, self.children, self.opt = kind, children, {'style': style, 'text': text}
+            def winfo_children(self): return self.children
+            def winfo_class(self): return self.kind
+            def winfo_exists(self): return True
+            def cget(self, key): return self.opt[key]
+            def configure(self, **kw): self.opt.update(kw)
+        inner = W('TLabel', style='Hint.TLabel'); button = W('TButton', style='Accent.TButton')
+        group = W('TLabelframe', W('TFrame', inner), button, text='Export'); group.card_title = W('TLabel', style='CardTitle.TLabel')
+        outside = W('TLabel'); root = W('Tk', group, outside)
+        for _ in range(2):      # mehrfacher Aufruf aendert nichts weiter
+            m._apply_card_styles(root)
+            self.assertEqual((inner.opt['style'], button.opt['style'], outside.opt['style']), ('Card.Hint.TLabel', 'Accent.TButton', ''))
+            self.assertEqual(group.card_title.opt['text'], 'Export')
+        group.opt['text'] = 'English'; m._apply_card_styles(root); self.assertEqual(group.card_title.opt['text'], 'English')
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

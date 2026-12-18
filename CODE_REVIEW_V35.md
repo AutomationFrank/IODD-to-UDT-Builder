@@ -1,4 +1,20 @@
-# CODE_REVIEW: IODD to UDT Builder V3.4
+# CODE_REVIEW: IODD to UDT Builder V3.5
+
+## V3.5 – umgesetzt (18.12.2026)
+1. **Fehler behoben: Lage des PQI-Bytes.** PQI ist das letzte Eingangsbyte des im TIA Portal angelegten Submoduls. Bis V3.4 stand es immer direkt hinter den Gerätedaten; bei größerem Submodul (z. B. VVB001: 20 Byte Daten, 24-Byte-Submodul) lasen UDT und STEP 7 Symbole das falsche Byte. Einzige Quelle ist jetzt `_pqi_byte_no`.
+2. **Einstellung „PQI-Position“** (`pqi_input_mode`, `pqi_input_length`): Automatisch (kleinste passende Länge aus 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 24, 32), Direkt nach Gerätedaten (Verhalten bis V3.4), Fest (Liste oder 1–255). Zu kleine oder ungültige Längen brechen vor dem ersten Schreiben mit Meldung ab.
+3. **Auffüllen:** `_append_pqi_padding` nutzt `ARRAY OF BYTE` nur ab geradem Byte und mit gerader Länge, sonst einzelne `BYTE`. Nur dann kommt eine Kommentarzeile hinzu. Ohne leere Bytes sind die Felder identisch zu V3.4.
+   - **Name:** Jede PQI-Variante trägt jetzt `_<n>I+PQI` statt `_PQI`, z. B. `type_Ifm_VVB001PdIn_24I+PQI_en`. Damit ändern sich Datei- und Typnamen aller PQI-UDTs gegenüber V3.4.
+4. **GSDML-Import** (XML oder ZIP, nur im Speicher gelesen): Serie aus dem Dateinamen, Master aus den DeviceAccessPoints, Submodule mit PQI inkl. Byteposition. Ältere ifm-GSDML nennen das Byte „Port Status“; es wird über „+ PQI“ im Submodulnamen erkannt. Nicht angeboten werden Submodule ohne PQI, reine Ausgangs-Submodule und solche mit PQI vor den Daten.
+5. **Tabelle** „Master / Submodul je Gerät“: je Gerät Serie/Master und Submodul, „Master für alle Geräte“, nur passende Submodule, kleinstes vorgewählt. Auswahl gilt für die Sitzung und hat Vorrang; die GSDML-Pfade merkt sich die Konfiguration (`gsdml_files`).
+6. **Prüfhinweis** zur PQI-Position in Einstellungen, Tabelle, Exportmeldung (mit Byte je Gerät), Info-Blatt der STEP 7 Excel und als Kommentar im UDT bei leeren Bytes.
+7. **Oberfläche im moneo Design** (Vorlage: `moneo.css` des Nutzers): Seite #333333, Gruppen als Karten #414141 mit Titelleiste #555555, Buttons blau mit orangem Hover, Hauptaktionen orange mit dunkler Schrift, Schrift Roboto (Ersatz Segoe UI). Palette in `IFM`, Kartenstil und Titelleisten über `_apply_card_styles`. Datentabelle im Hauptfenster gleich hoch wie in V3.4.
+8. **Feste Länge:** Eine eingetippte Länge schaltet jetzt selbst auf „Fest“; vorher wirkte nur die Auswahl aus der Liste. Die Exportmeldung nennt je Gerät die Zahl der leeren Bytes.
+9. Geprüft: 94 Kerntests + 41 GUI-Tests. Byte-Offsets für alle Längen 1–32 in Submodulen bis 40 Byte nach den S7-Standardregeln nachgerechnet. GSDML AL16xx, AL1x0x (2 Stände), AL1300–1303, AL1900 eingelesen. V3.4 und V3.5 an 7 echten IODDs verglichen: Felder bei 5 identisch, 2 (VVB001) auf Byte 24 korrigiert. Ablauf ZIP → GSDML → Tabelle → Export im echten Fenster durchgespielt.
+
+**Nicht geprüft:** Import im TIA Portal (auch das `+` im Typnamen) und PQI-Byte am realen Master. Die Gerätedaten stehen im größeren Submodul immer vorne (vom Nutzer bestätigt, 18.12.2026), die leeren Bytes dahinter.
+
+**Bekannt:** Die älteren AL1300–AL1303/AL1900 bieten nur 1, 2, 4, 8, 16, 32 Byte. Dort feste Länge oder GSDML wählen, „Automatisch“ kann eine Länge wählen, die es nicht gibt.
 
 ## V3.4 – umgesetzt (02.12.2026)
 1. **Export „STEP 7 Symbole“** (Nutzerwunsch) für SIMATIC Manager V5.7, dritter Button neben CSV und Excel. Ein Dialog fragt Startbyte Eingänge/Ausgänge, Mnemonik (Deutsch E/A oder Englisch I/Q) und ein optionales Symbol-Präfix. Erzeugt im Download-Ordner:

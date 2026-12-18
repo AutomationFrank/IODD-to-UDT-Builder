@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Gültig ab | V3.2 (14.10.2026), ergänzt V3.4 (02.12.2026) |
-| Codebasis | `IODD_to_UDT_Builder_V34.py` (einzige Quelle) |
-| Ergänzende Doku | Modulkopf der Python-Datei (KI_ARCHITECTURE), `KI_ARCHITECTURE_V34.md`, `CODE_REVIEW_V34.md` |
+| Gültig ab | V3.2 (14.10.2026), ergänzt V3.4 (02.12.2026), V3.5 (18.12.2026) |
+| Codebasis | `IODD_to_UDT_Builder_V35.py` (einzige Quelle) |
+| Ergänzende Doku | Modulkopf der Python-Datei (KI_ARCHITECTURE), `KI_ARCHITECTURE_V35.md`, `CODE_REVIEW_V35.md` |
 | Zweck | Legt fest, was sich bei Weiterentwicklungen **nicht** ohne ausdrückliche Entscheidung des Nutzers ändern darf |
 
 Diese Datei richtet sich an Menschen und an KI-Assistenten, die das Tool weiterentwickeln. **Vor jeder Änderung vollständig lesen.**
@@ -50,7 +50,7 @@ Jede Änderung hier verschiebt alle Bits in allen exportierten UDTs.
 ### 2.3 Fachregeln
 | Regel | Festlegung |
 |---|---|
-| PQI | Nur ProcessData IN. Bit 0..7 = Reserved0, Reserved1, NewPar, SubstDev, PortActive, DevCom, DevErr, PQ. Wird nach dem letzten (aufgefüllten) Prozessdatenbyte angehängt. Darstellung als 8 × BOOL oder 1 × BYTE. Modi: ohne / mit / beide. Die PQI-Variante trägt `_PQI`. |
+| PQI | Nur ProcessData IN. Bit 0..7 = Reserved0, Reserved1, NewPar, SubstDev, PortActive, DevCom, DevErr, PQ. Lage (V3.5): letztes Eingangsbyte des im TIA Portal gewählten Submoduls, Quelle ausschließlich `_pqi_byte_no`. Vorrang: GSDML-Auswahl je Gerät, dann `pqi_input_mode` (`auto`, `device`, `fixed`). Gerätedaten stehen immer vorne, leere Bytes dahinter werden aufgefüllt (ARRAY nur ab geradem Byte, gerade Länge). Der Hinweis, die PQI-Position zu prüfen, gehört in Einstellungen, Tabelle und Exportmeldung. Darstellung als 8 × BOOL oder 1 × BYTE. Modi: ohne / mit / beide. Die PQI-Variante trägt `_<n>I+PQI`. |
 | Mehrbit-Regel | BYTE-Darstellung wird **nur** durch ein zusammenhängendes Feld mit 2..7 Bits ausgelöst. Einzelne BOOL-Felder lösen sie nie aus. Das ganze betroffene Byte wird `ProcessDataByte<n> : BYTE`, der Kommentar dokumentiert Bit 0..7. Ein Feld über eine Bytegrenze markiert beide Bytes. |
 | Skalierung | Gradient/Offset aus `RecordItemRef`; die nicht-triviale Skalierung wird bevorzugt, bei mehreren die mit `unitCode`. Nur Kommentar, keine Typänderung. Kommentarbaustein `scaling` ist seit V3.2 **Standardbaustein** (siehe 2.5). |
 | Sprache der UDT-Inhalte | **Alle** generierten Kommentartexte (Skalierung, Bitbelegung gruppierter Bytes, PQI als Bits und als BYTE) folgen der **Exportsprache** der IODD (`_export_lang()`): Deutsch nur bei `de`, sonst immer Englisch. Die GUI-Sprache hat darauf keinen Einfluss; `current_ui_language` darf in der UDT-Erzeugung nicht verwendet werden (per Test geprüft). |
@@ -58,10 +58,10 @@ Jede Änderung hier verschiebt alle Bits in allen exportierten UDTs.
 
 ### 2.4 Datei- und Typname
 ```
-<Präfix>[Hersteller]<Sep1>[Sensor]PdIn|PdOut[_PQI]<Sep2>[Sprache]
+<Präfix>[Hersteller]<Sep1>[Sensor]PdIn|PdOut[_<n>I+PQI]<Sep2>[Sprache]
 ```
 - `Sep1` (Hersteller | Sensor) und `Sep2` (Sensor | Sprache) getrennt einstellbar, nur `A–Z a–z 0–9 _`, max. 3 Zeichen, leer erlaubt, Standard jeweils `_`.
-- `PdIn`/`PdOut` hängt immer direkt am Sensornamen. `_PQI` ist fest.
+- `PdIn`/`PdOut` hängt immer direkt am Sensornamen. Jede PQI-Variante trägt `_<n>I+PQI` (V3.5, vom Nutzer vorgegeben; `<n>` = Eingangslänge des Submoduls, z. B. `_24I+PQI`). Das `+` ist die einzige Ausnahme von A–Z, 0–9, _; der Typname steht im UDT deshalb immer in Anführungszeichen. Bis V3.4 hieß der Zusatz `_PQI`.
 - Hersteller: `vendorName` vor `VendorText`, URL → Domainname, Rechtsformen entfernt. Produktcodes mit Ziffern bleiben in Großbuchstaben (`PG1704`).
 - Exportziel: der Download-Ordner des Benutzers.
 
@@ -73,7 +73,7 @@ Liegt neben der Python-Datei. **Abwärtskompatibilität ist Pflicht.**
 | Kommentar | `parts`, `separators`, `unit_with_brackets` |
 | TIA | `external_accessible`, `external_visible`, `external_writable` |
 | Oberfläche | `ui_language`, `naming_style`, `use_type_prefix` |
-| Export | `with_pqi` (intern), `pqi_export_mode`, `pqi_format`, `multibit_byte_mode` |
+| Export | `with_pqi` (intern), `pqi_export_mode`, `pqi_format`, `pqi_input_mode`, `pqi_input_length`, `gsdml_files`, `multibit_byte_mode` |
 | Name | `filename_prefix`, `filename_separator`, `filename_separator_lang`, `filename_vendor`, `filename_sensor`, `filename_language` |
 
 Kommentarbausteine in `parts`: `unit`, `original_name`, `original_name_bit`, `description`, `range`, `values`, `data_type`, `export_name`, `scaling`.
@@ -87,7 +87,8 @@ Kommentarbausteine in `parts`: `unit`, `original_name`, `original_name_bit`, `de
   "unit_with_brackets": true,
   "external_accessible": false, "external_visible": false, "external_writable": false,
   "ui_language": "de", "naming_style": "PascalCase", "use_type_prefix": false,
-  "with_pqi": false, "pqi_export_mode": "both", "pqi_format": "bits", "multibit_byte_mode": "bits",
+  "with_pqi": false, "pqi_export_mode": "both", "pqi_format": "bits",
+  "pqi_input_mode": "auto", "pqi_input_length": 8, "gsdml_files": [], "multibit_byte_mode": "bits",
   "filename_prefix": "type_", "filename_separator": "_", "filename_separator_lang": "_",
   "filename_vendor": true, "filename_sensor": true, "filename_language": true
 }
@@ -129,7 +130,7 @@ Export-Einstellungen gibt es nur in `_build_export_settings_panel`; dieselbe Met
 - Programmname in der GUI nur aus `APP_NAME = 'IODD to UDT Builder'` (ohne Unterstriche).
 - Alle sichtbaren Texte sind zweisprachig (de/en) – auch Statuszeile, Meldungen und Dialogtitel.
 - Variablen-Traces in Dialogen werden beim Schließen entfernt.
-- Farben: `Accent.TButton` (orange gefüllt) nur für Hauptaktionen; `AccentOutline.TButton` (orange Rahmen/Schrift) für wichtige Nebenaktionen; übrige Buttons neutral.
+- Farben: `Accent.TButton` (orange gefüllt) nur für Hauptaktionen; `AccentOutline.TButton` (orange Rahmen/Schrift) für wichtige Nebenaktionen; übrige Buttons blau (moneo Design, V3.5).
 
 ### 2.9 Laufzeitverhalten
 - Kein blockierendes Warten: keine `root.update()`- oder `time.sleep`-Schleifen. Polling über `root.after`. *(Grund: verschachtelte Warteschleifen erzeugten mehrfache Popups.)*
@@ -171,6 +172,7 @@ Nur die Python-Standardbibliothek (3.9+). `openpyxl` ist optional und wird erst 
 - Gradient/Offset zusätzlich in CSV und als GUI-Tabellenspalte.
 - `displayFormat` (Nachkommastellen) in den Skalierungskommentar.
 - Visuelle Prüfung unter Windows, Import- und Offsetprüfung im TIA Portal, Test mit echten IODD-Paketen.
+- PQI-Position (V3.5): PQI-Byte am realen Master (z. B. AL1602) und UDT-Import im TIA Portal prüfen.
 - STEP 7 Symbolexport (V3.4): Einfügen aus Excel und SDF-Import im SIMATIC Manager V5.7 noch nicht real geprüft.
 
 ---
@@ -183,4 +185,5 @@ Nur die Python-Standardbibliothek (3.9+). `openpyxl` ist optional und wird erst 
 | V3.0 | 14.10.2026 | Gegen den Code abgeglichen. Neu: Sprache der UDT-Inhalte = Exportsprache (PQI-Ausnahme dokumentiert), `scaling` ausdrücklich kein Standardbaustein, `DEFAULT_COMMENT_PARTS`, Button „UDT-Export-Einstellungen“ mit `AccentOutline.TButton`, Verbot direkter `messagebox`-Aufrufe, Teststubs mit echten Standardwerten. |
 | V3.1 | 14.10.2026 | Vom Nutzer freigegebene Änderung an 2.3: PQI-Kommentare folgen ebenfalls der Exportsprache. Ausnahme entfernt, offene Abstimmung geschlossen. |
 | V3.4 | 02.12.2026 | Auf Wunsch des Nutzers: dritter Button „STEP 7 Symbole“ in der Exportzeile (2.7). Neuer Export einer Symboltabelle für SIMATIC Manager V5.7 (Excel mit Startadressen in B1/B2 und Skalierungsspalten + SDF), im Paket-/Sprachfenster als eigener Button „STEP 7 Symbole exportieren (SIMATIC Manager)“ neben dem UDT-Export (2.6 unverändert; Mnemonik nach gewählter Sprache, DE = E/A, sonst I/Q); Tooltips topmost mit Umbruch; Adressen = Startbyte + UDT-Position (2.2), Feldnamen/PQI wie im UDT. Keine neuen Konfigurationsschlüssel, UDT-Ausgabe unverändert. |
+| V3.5 | 18.12.2026 | Vom Nutzer freigegeben: PQI-Lage nach Submodul-Eingangslänge statt direkt hinter den Gerätedaten (2.3), Namenszusatz `_<n>I+PQI` statt `_PQI` bei jeder PQI-Variante (2.4), neue Schlüssel `pqi_input_mode`, `pqi_input_length`, `gsdml_files` (2.5), GSDML-Import mit Tabelle Master/Submodul je Gerät aus `_build_export_settings_panel` (2.7). Standard `auto`: Der UDT-Inhalt ändert sich nur bei Geräten, deren Länge es als Submodul nicht gibt. |
 | V3.2 | 14.10.2026 | Vom Nutzer vorgegebene Standardkonfiguration eingefroren (`DEFAULT_CONFIG`): `scaling` jetzt Standardbaustein, 5 Trennzeichen, PQI-Modus „mit und ohne“, Präfix `type_`. Regel „scaling kein Standard“ aufgehoben. |

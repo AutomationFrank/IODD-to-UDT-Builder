@@ -1,4 +1,4 @@
-"""Kern-Regressionstests IODD to UDT Builder V3.4 (ohne Bildschirm; Tk-Import wird bei Bedarf ersetzt)."""
+"""Kern-Regressionstests IODD to UDT Builder V3.5 (ohne Bildschirm; Tk-Import wird bei Bedarf ersetzt)."""
 import importlib.util
 import sys
 import tempfile
@@ -17,7 +17,7 @@ except ImportError:
         sub = types.ModuleType('tkinter.' + name); setattr(tk, name, sub); sys.modules['tkinter.' + name] = sub
     sys.modules['tkinter'] = tk; sys.modules['tkinter.ttk'] = ttk
 
-path = Path(__file__).with_name('IODD_to_UDT_Builder_V34.py')
+path = Path(__file__).with_name('IODD_to_UDT_Builder_V35.py')
 spec = importlib.util.spec_from_file_location('builder', path)
 m = importlib.util.module_from_spec(spec); sys.modules['builder'] = m; spec.loader.exec_module(m)
 m.messagebox.showinfo = lambda *a, **k: None
@@ -35,6 +35,8 @@ def app(pqi=False, lang='de', style='PascalCase', prefix=False):
     a.with_pqi_var = Var(pqi)
     a.pqi_export_mode_var = Var('with' if pqi else 'without')
     a.pqi_format_var = Var('bits'); a.multibit_byte_mode_var = Var('bits')
+    a.pqi_input_mode_var = Var(m.BitLayoutApp.DEFAULT_CONFIG['pqi_input_mode']); a.pqi_input_length_var = Var('8')
+    a.pqi_submodule_choice = {}; a.gsdml_catalog = {}; a.gsdml_loaded_paths = set()
     a.filename_prefix_var = Var('type'); a.filename_separator_var = Var('_'); a.filename_separator_lang_var = Var('_')
     a.filename_vendor_var = Var(True); a.filename_sensor_var = Var(True); a.filename_language_var = Var(True)
     a.current_ui_language = lang
@@ -161,7 +163,7 @@ class Core(unittest.TestCase):
     def test_separator_empty(self):
         self.assertEqual(self.named(sep='')._build_export_basename(layout(), False), 'typeIfmSM6420PdInen')
     def test_separator_custom_and_pqi(self):
-        self.assertEqual(self.named(sep='X')._build_export_basename(layout(), True), 'typeIfmXSM6420PdIn_PQIXen')
+        self.assertEqual(self.named(sep='X')._build_export_basename(layout(), True), 'typeIfmXSM6420PdIn_2I+PQIXen')
     def test_separator_no_vendor_no_lang(self):
         self.assertEqual(self.named(vendor=False, lang=False)._build_export_basename(layout(), False), 'typeSM6420PdIn')
     def test_separators_independent(self):
@@ -229,7 +231,7 @@ class Core(unittest.TestCase):
         src = path.read_text(encoding='utf-8'); cls = src[src.index('class BitLayoutApp'):]
         self.assertNotIn('messagebox.show', cls.replace('_mb.show', ''))
     def test_freeze_reference_in_module(self):
-        self.assertIn('ARCHITECTURE_FREEZE_V34.md', m.__doc__); self.assertIn('_export_lang', m.__doc__)
+        self.assertIn('ARCHITECTURE_FREEZE_V35.md', m.__doc__); self.assertIn('_export_lang', m.__doc__)
 
     # ---- V2.6: Bulk
     def test_package_identity(self):
@@ -247,7 +249,7 @@ class Core(unittest.TestCase):
             a._select_bulk_languages = lambda pk: ('export', [(p, c) for p in pk for c in ('en', 'de')])
             a._handle_zip_files([str(make_zip(d, 'PG1704')), str(make_zip(d, 'PN7092'))])
             files = sorted(p.name for p in Path(d).glob('*.udt'))
-            self.assertEqual(len(files), 8); self.assertIn('typeIfm_PG1704PdIn_PQI_de.udt', files)
+            self.assertEqual(len(files), 8); self.assertIn('typeIfm_PG1704PdIn_2I+PQI_de.udt', files)
             self.assertEqual(len(a.shown_bulk), 4); self.assertEqual(a.shown_bulk[0]['product'], 'PG1704')
     def test_single_choice_export_keeps_device_loaded(self):
         with tempfile.TemporaryDirectory() as d:
@@ -265,6 +267,137 @@ class Core(unittest.TestCase):
             a = bulk_app(d); a._load_package_language(a._discover_zip_package(make_zip(d, 'PG1704')), 'en')
             header, rows = a._excel_sheets()['ProcessData IN']
             self.assertEqual(rows[0][header.index('Gradient')], '0.1')
+
+    # ---- V3.5: PQI-Position / Submodul / GSDML
+    @staticmethod
+    def _bytes_layout(count):
+        fields = [m.FieldInfo('IN', f'V{i}', '', 'UIntegerT', '', i + 1, 8 * (count - 1 - i), 8, 8 * count) for i in range(count)]
+        return m.BitLayoutBuilder.build_layout('IN', 8 * count, fields)
+    @staticmethod
+    def _s7_offsets(code):
+        """Bitoffsets im S7-Standardlayout: BOOL packt, BYTE ab Bytegrenze, ARRAY gerader Anfang und gerade Laenge."""
+        import re
+        pos, result = 0, {}
+        for name, kind in re.findall(r"^ +(\w+) \{.*?\} : ([^;]+);", code, re.M):
+            if kind == 'BOOL':
+                result[name] = pos; pos += 1; continue
+            pos = (pos + 7) // 8 * 8
+            array = re.match(r'ARRAY\[0\.\.(\d+)\] OF BYTE', kind)
+            if array:
+                pos = (pos + 15) // 16 * 16; result[name] = pos
+                pos = (pos + 8 * (int(array.group(1)) + 1) + 15) // 16 * 16
+            else:
+                result[name] = pos; pos += 8
+        return result
+    def test_pqi_auto_length(self):
+        a = app(True)
+        for used, expected in ((1, 1), (2, 2), (3, 4), (5, 6), (8, 8), (17, 18), (20, 24), (25, 32), (32, 32)):
+            self.assertEqual(a._pqi_byte_no(self._bytes_layout(used)), expected)
+    def test_pqi_offset_correct_for_all_lengths(self):
+        a = app(True); a.pqi_format_var.set('byte'); a.pqi_input_mode_var.set('fixed')
+        for used in range(1, 33):
+            lay = self._bytes_layout(used)
+            for length in range(used, 41):
+                a.pqi_input_length_var.set(str(length))
+                self.assertEqual(self._s7_offsets(a.generate_udt_code('T', lay))['Pqi'], 8 * length, (used, length))
+    def test_pqi_padding_text(self):
+        a = app(True); a.pqi_input_mode_var.set('fixed')
+        code = a.generate_udt_code('T', self._bytes_layout(3))
+        self.assertIn('Notusedbyte3', code.title()); self.assertIn('ARRAY[0..3] OF BYTE', code)
+        self.assertIn('PQI Byte 8 Bit 7:', code); self.assertIn('Verify the PQI position in TIA Portal', code)
+        a.current_language_code = 'de'
+        self.assertIn('PQI-Position im TIA Portal pruefen', a.generate_udt_code('T', self._bytes_layout(3)))
+    def test_pqi_exact_length_unchanged(self):
+        auto, device = app(True), app(True); device.pqi_input_mode_var.set('device')
+        self.assertEqual(auto.generate_udt_code('T', layout()), device.generate_udt_code('T', layout()))
+        self.assertNotIn('Verify', auto.generate_udt_code('T', layout()))
+        self.assertEqual(auto._build_export_basename(layout(), True), device._build_export_basename(layout(), True))
+    def test_pqi_name_suffix_always_with_length(self):
+        a = app(True); a.device_info = {'device_name': 'X1'}
+        self.assertTrue(a._build_export_basename(self._bytes_layout(3), True).endswith('PdIn_4I+PQI_en'))
+        self.assertTrue(a._build_export_basename(self._bytes_layout(4), True).endswith('PdIn_4I+PQI_en'))
+        a.filename_language_var.set(False); self.assertTrue(a._build_export_basename(self._bytes_layout(20), True).endswith('PdIn_24I+PQI'))
+        a.filename_language_var.set(True)
+        self.assertTrue(a._build_export_basename(self._bytes_layout(3), False).endswith('PdIn_en'))
+    def test_pqi_fixed_too_small_or_invalid_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = app(True); a.downloads_path = d; a.pqi_export_mode_var.set('both'); a.pqi_input_mode_var.set('fixed')
+            a.layout_in, a.layout_out = self._bytes_layout(4), None
+            for value in ('2', '', '0', 'abc', '999'):
+                a.pqi_input_length_var.set(value)
+                with self.assertRaises(ValueError): a._export_udt_files()
+            self.assertFalse(list(Path(d).glob('*.udt')))
+    def test_pqi_config_validation(self):
+        c = app()._normalize_comment_config({'pqi_input_mode': 'x', 'pqi_input_length': '-3', 'gsdml_files': 'kaputt'})
+        self.assertEqual((c['pqi_input_mode'], c['pqi_input_length'], c['gsdml_files']), ('auto', 8, []))
+        c = app()._normalize_comment_config({'pqi_input_mode': 'fixed', 'pqi_input_length': '16', 'gsdml_files': ['a.xml', 5]})
+        self.assertEqual((c['pqi_input_mode'], c['pqi_input_length'], c['gsdml_files']), ('fixed', 16, ['a.xml']))
+    def test_s7_symbols_use_same_pqi_byte(self):
+        a = app(True); a.layout_in, a.layout_out = self._bytes_layout(3), None
+        addresses = [r[1] for r in a._s7_symbol_rows(100) if r[0].lower().startswith('pqi')]
+        self.assertEqual(addresses[-1], 'E 104.7')
+    def test_choice_wins_over_setting_and_needs_fitting_submodule(self):
+        a = app(True); a.device_info = {'device_name': 'X1', 'file_path': '/cache_1/Dev.xml'}
+        a.pqi_submodule_choice = {'dev.xml': {'master': 'AL16xx – AL1602', 'submodule': 'S', 'pqi_byte': 8}}
+        self.assertEqual(a._pqi_byte_no(self._bytes_layout(3)), 8)
+        a.layout_in, a.layout_out = self._bytes_layout(3), None
+        self.assertIn('AL1602', a._pqi_export_info()); self.assertIn('Byte 8', a._pqi_export_info())
+        with self.assertRaises(ValueError): a._pqi_byte_no(self._bytes_layout(9))
+        a.device_info['file_path'] = '/cache_2/Other.xml'; self.assertEqual(a._pqi_byte_no(self._bytes_layout(3)), 4)
+    @staticmethod
+    def _gsdml(item='Port qualifier information (PQI)', suffix=' + PQI', pqi_first=False):
+        pqi = '<DataItem DataType="Unsigned8" TextId="TP"/>'
+        def sub(i, o):
+            data = f'<DataItem DataType="OctetString" Length="{i}" TextId="TD"/>'
+            out = f'<Output><DataItem DataType="OctetString" Length="{o}" TextId="TO"/></Output>' if o else ''
+            return (f'<SubmoduleItem ID="S{i}_{o}"><IOData><Input>{pqi + data if pqi_first else data + pqi}</Input>{out}</IOData>'
+                    f'<ModuleInfo><Name TextId="N{i}_{o}"/></ModuleInfo></SubmoduleItem>')
+        subs = ((8, 2), (4, 0), (4, 2), (2, 0))
+        names = ''.join(f'<Text TextId="N{i}_{o}" Value="IO-Link  {i} I / {o} O Byte{suffix}"/>' for i, o in subs)
+        refs = ''.join(f'<SubmoduleItemRef SubmoduleItemTarget="S{i}_{o}"/>' for i, o in subs)
+        return (f'<ISO15745Profile xmlns="http://www.profibus.com/GSDML/2003/11/DeviceProfile"><DeviceAccessPointItem ID="D"><ModuleInfo>'
+                f'<Name TextId="TM"/></ModuleInfo><UseableModules><ModuleItemRef ModuleItemTarget="M"/></UseableModules></DeviceAccessPointItem>'
+                f'<ModuleItem ID="M"><UseableSubmodules>{refs}</UseableSubmodules></ModuleItem>{"".join(sub(*x) for x in subs)}'
+                f'<PrimaryLanguage><Text TextId="TM" Value="AL1602"/><Text TextId="TP" Value="{item}"/><Text TextId="TD" Value="Input data"/>'
+                f'{names}</PrimaryLanguage></ISO15745Profile>').encode()
+    def test_gsdml_parse_masters_and_submodules(self):
+        g = m.parse_gsdml(self._gsdml(), 'GSDML-V2.43-ifm-AL16xx-20260714.xml')
+        self.assertEqual(g['family'], 'AL16xx')
+        subs = g['masters']['AL1602']
+        self.assertEqual([(x['input'], x['output'], x['pqi_byte']) for x in subs], [(2, 0, 2), (4, 0, 4), (4, 2, 4), (8, 2, 8)])
+        self.assertEqual(subs[-1]['name'], 'IO-Link 8 I / 2 O Byte + PQI')
+        fit = m.BitLayoutApp._matching_submodules
+        self.assertEqual(fit(subs, 3, 0)[0]['name'], 'IO-Link 4 I / 0 O Byte + PQI')
+        self.assertEqual(fit(subs, 3, 1)[0]['name'], 'IO-Link 4 I / 2 O Byte + PQI'); self.assertEqual(fit(subs, 9, 0), [])
+    def test_gsdml_old_port_status_and_unsupported(self):
+        self.assertEqual(len(m.parse_gsdml(self._gsdml(item='Port Status'), 'x.xml')['masters']['AL1602']), 4)
+        for data in (self._gsdml(item='Status', suffix=''), self._gsdml(pqi_first=True), b'<root/>'):
+            with self.assertRaises(ValueError): m.parse_gsdml(data, 'x.xml')
+    def test_gsdml_zip_and_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            z = Path(d) / 'g.zip'
+            with zipfile.ZipFile(z, 'w') as f:
+                f.writestr('sub/GSDML-V2.43-ifm-AL16xx-20260714.xml', self._gsdml()); f.writestr('sub/andere.xml', '<a/>')
+            bad = Path(d) / 'bad.xml'; bad.write_text('kein xml', encoding='utf-8')
+            a = app(); errors = a._add_gsdml_files([str(z), str(bad)])
+            self.assertEqual(list(a._gsdml_masters()), ['AL16xx – AL1602'])
+            self.assertEqual(len(errors), 1); self.assertIn('bad.xml', errors[0]); self.assertNotIn(str(bad), a.gsdml_loaded_paths)
+    def test_package_identity_has_lengths(self):
+        with tempfile.TemporaryDirectory() as d:
+            pkg = bulk_app(d)._discover_zip_package(make_zip(d, 'PG1704'))
+            self.assertEqual((pkg['in_bits'], pkg['out_bits']), (16, 0))
+    def test_bulk_message_contains_pqi_check_hint(self):
+        with tempfile.TemporaryDirectory() as d:
+            shown = []; old = m.messagebox.showinfo; m.messagebox.showinfo = lambda *x, **k: shown.append(x[1])
+            try:
+                for mode in ('both', 'without'):
+                    a = bulk_app(d) if mode == 'both' else a
+                    a.pqi_export_mode_var.set(mode); a.pqi_submodule_choice = {'pg1704.xml': {'master': 'M', 'submodule': 'S', 'pqi_byte': 8}}
+                    a._select_bulk_languages = lambda pk: ('export', [(pk[0], 'en')]); a._handle_zip_files([str(make_zip(d, 'PG1704'))])
+            finally:
+                m.messagebox.showinfo = old
+            self.assertIn('PQI-Position unbedingt prüfen', shown[0]); self.assertIn('PQI = Byte 8', shown[0]); self.assertIn('leere Bytes, PQI', shown[0])
+            self.assertNotIn('PQI-Position', shown[1]); self.assertTrue(list(Path(d).glob('*_8I+PQI_en.udt')))
 
     # ---- V3.4: STEP 7 V5.x Symboltabelle
     def _s7_app(self, fields_in=None, fields_out=None, bits_in=16, bits_out=16, pqi=False):
@@ -462,8 +595,8 @@ class Core(unittest.TestCase):
             a = bulk_app(d); a.current_ui_language = 'de'; a.pqi_export_mode_var.set('with')
             a._select_bulk_languages = lambda pk: ('export', [(pk[0], 'en'), (pk[0], 'de')])
             a._handle_zip_files([str(make_zip(d, 'PG1704'))])
-            en = (Path(d) / 'typeIfm_PG1704PdIn_PQI_en.udt').read_text(encoding='utf-8-sig')
-            de = (Path(d) / 'typeIfm_PG1704PdIn_PQI_de.udt').read_text(encoding='utf-8-sig')
+            en = (Path(d) / 'typeIfm_PG1704PdIn_2I+PQI_en.udt').read_text(encoding='utf-8-sig')
+            de = (Path(d) / 'typeIfm_PG1704PdIn_2I+PQI_de.udt').read_text(encoding='utf-8-sig')
             self.assertIn('0=invalid data', en); self.assertNotIn('ungueltige', en)
             self.assertIn('0=ungueltige Daten', de); self.assertNotIn('invalid data', de)
     def test_no_ui_language_in_udt_generation(self):
@@ -474,7 +607,7 @@ class Core(unittest.TestCase):
             self.assertNotIn('current_ui_language', body, name)
 
     # ---- V3.2: Standardkonfiguration
-    USER_DEFAULT = {'parts': ['unit', 'description', 'range', 'values', 'data_type', 'scaling'], 'separators': [' ', ' | ', ' | ', ' | ', ' | '], 'unit_with_brackets': True, 'external_accessible': False, 'external_visible': False, 'external_writable': False, 'ui_language': 'de', 'naming_style': 'PascalCase', 'use_type_prefix': False, 'with_pqi': False, 'pqi_export_mode': 'both', 'pqi_format': 'bits', 'multibit_byte_mode': 'bits', 'filename_prefix': 'type_', 'filename_separator': '_', 'filename_separator_lang': '_', 'filename_vendor': True, 'filename_sensor': True, 'filename_language': True}
+    USER_DEFAULT = {'parts': ['unit', 'description', 'range', 'values', 'data_type', 'scaling'], 'separators': [' ', ' | ', ' | ', ' | ', ' | '], 'unit_with_brackets': True, 'external_accessible': False, 'external_visible': False, 'external_writable': False, 'ui_language': 'de', 'naming_style': 'PascalCase', 'use_type_prefix': False, 'with_pqi': False, 'pqi_export_mode': 'both', 'pqi_format': 'bits', 'pqi_input_mode': 'auto', 'pqi_input_length': 8, 'gsdml_files': [], 'multibit_byte_mode': 'bits', 'filename_prefix': 'type_', 'filename_separator': '_', 'filename_separator_lang': '_', 'filename_vendor': True, 'filename_sensor': True, 'filename_language': True}
     def test_default_config_matches_user_spec(self):
         self.assertEqual(m.BitLayoutApp.DEFAULT_CONFIG, self.USER_DEFAULT)
     def test_normalize_empty_gives_default_config(self):
@@ -497,7 +630,7 @@ class Core(unittest.TestCase):
     def test_default_filenames(self):
         a = app(); a.filename_prefix_var.set('type_'); a.current_language_code = 'en'
         a.device_info = {'vendor_name_raw': 'ifm electronic gmbh', 'device_name': 'SM6420'}
-        self.assertEqual(a._build_export_basename(layout(), True), 'type_Ifm_SM6420PdIn_PQI_en')
+        self.assertEqual(a._build_export_basename(layout(), True), 'type_Ifm_SM6420PdIn_2I+PQI_en')
         self.assertEqual(a._build_export_basename(layout(), False), 'type_Ifm_SM6420PdIn_en')
     def test_default_comment_with_scaling_and_5_separators(self):
         a = app(); a.current_language_code = 'en'

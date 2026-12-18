@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IODD to UDT Builder V3.4  (Datei: IODD_to_UDT_Builder_V34.py)
+"""IODD to UDT Builder V3.5  (Datei: IODD_to_UDT_Builder_V35.py)
 
 =====================================================================================
 KI_ARCHITECTURE – Beschreibung fuer KI-Assistenten, die dieses Tool weiterentwickeln
@@ -16,12 +16,15 @@ ABHAENGIGKEITEN
   Nur Standardbibliothek. Optional openpyxl (nur Excel-Export, wird lazy importiert).
 
 ARCHITEKTUR (oben nach unten in dieser Datei)
-  IFM / apply_ifm_theme   Farbpalette + ttk-Styles. TButton neutral, Accent.TButton (orange) nur fuer
+  IFM / apply_ifm_theme   moneo Farbpalette (V3.5) + ttk-Styles. TButton blau, Accent.TButton (orange) nur fuer
                           Hauptaktionen, Hint.TLabel/Dim.TLabel fuer Hinweise.
+  _apply_card_styles      Gruppen (LabelFrame) als Karten: Kartenfarbe fuer Kinder, Titelleiste. Laeuft nach setup_ui,
+                          Sprachwechsel und in _center_window (Popups); neue Widgets brauchen keinen eigenen Stil.
   _ParentedMessageBox _mb Wrapper um tkinter.messagebox, setzt parent=root -> Meldungen mittig.
   _ToolTip                Minimaler Tooltip.
   UnitMapper              IODD-unitCode -> Einheitentext.
   DataTypeMapper          IODD-Datentyp + Bitlaenge -> S7-Typ.
+  parse_gsdml / load_gsdml_file (V3.5)  GSDML (XML/ZIP) -> Master + IO-Link-Submodule mit PQI-Byteposition.
   FieldInfo               Ein ProcessData-Feld inkl. raw/logical/mirrored-Bitpositionen, gradient, offset.
   TelegramLayout          Alle Felder einer Richtung + Bitkarten + Kollisionen.
   BitLayoutBuilder        Koordinatenberechnung:
@@ -56,7 +59,7 @@ GUI-AUFBAU (V2.9)
   werden in _refresh_comment_builder_ui neu aufgebaut.
 
 ARCHITECTURE FREEZE (ab V3.0)
-  ARCHITECTURE_FREEZE_V34.md im selben Ordner ist VERBINDLICH. Eingefrorene Vertraege (UDT-Format,
+  ARCHITECTURE_FREEZE_V35.md im selben Ordner ist VERBINDLICH. Eingefrorene Vertraege (UDT-Format,
   Bitkoordinaten, Fachregeln, Dateinamen, Konfigurationsschluessel, Ladepfade, GUI-Grundstruktur,
   UI-Regeln, Laufzeitverhalten, Abhaengigkeiten) nur nach ausdruecklicher Freigabe des Nutzers aendern.
   Immer von der zuletzt freigegebenen Version ausgehen, nie von aelteren Staenden.
@@ -83,12 +86,17 @@ REGELN FUER AENDERUNGEN
   - Export-Einstellungen nur in _build_export_settings_panel pflegen (wird im Dialog UND im
     Bulk-Fenster verwendet). Variablen-Traces dort registrieren und in cleanup() entfernen.
   - Variablen-Traces in Dialogen immer wieder entfernen (sonst wachsen sie bei jedem Oeffnen).
-  - Exportnamen: _build_export_basename = <Praefix>[Hersteller]<Sep1>[Sensor]PdIn|PdOut[_PQI]<Sep2>[Sprache].
+  - Exportnamen: _build_export_basename = <Praefix>[Hersteller]<Sep1>[Sensor]PdIn|PdOut[_<n>I+PQI]<Sep2>[Sprache].
+    <n> = Eingangslaenge des Submoduls (_pqi_byte_no), steht bei jeder PQI-Variante. Das + verlangt in TIA Anfuehrungszeichen.
   - Feldnamen: _format_udt_field_name (Stil + optionaler Typpraefix x, i, ui, r ...).
 
 FACHREGELN
   - PQI (Port Qualifier) nur an ProcessData IN, Bit 0..7 = Reserved0, Reserved1, NewPar, SubstDev,
-    PortActive, DevCom, DevErr, PQ; wahlweise 8 BOOL oder 1 BYTE; Modus ohne/mit/beide (_PQI).
+    PortActive, DevCom, DevErr, PQ; wahlweise 8 BOOL oder 1 BYTE; Modus ohne/mit/beide (Name: _<n>I+PQI).
+  - PQI-Position (V3.5): PQI = letztes Eingangsbyte des im TIA Portal gewaehlten Submoduls, NICHT zwingend direkt
+    hinter den Geraetedaten. Einzige Quelle: _pqi_byte_no(layout) (UDT und STEP 7 Symbole). Vorrang: Auswahl je
+    Geraet aus der GSDML-Tabelle (pqi_submodule_choice) > Einstellung pqi_input_mode (auto / device / fixed).
+    Leere Bytes: _append_pqi_padding. Arrays nur ab geradem Byte und mit gerader Laenge (S7-Standardlayout).
   - Mehrbit-Regel: Nur ein zusammenhaengendes Feld mit 2..7 Bits loest (optional) die BYTE-Darstellung
     des ganzen betroffenen Bytes aus; einzelne BOOLs nie. Kommentar dokumentiert Bit 0..7.
   - Skalierung: gradient/offset aus RecordItemRef (nicht-triviale bevorzugt), Kommentarbaustein 'scaling'.
@@ -108,7 +116,7 @@ GRENZEN
 """
 import csv
 
-# Doku im selben Ordner: ARCHITECTURE_FREEZE_V34.md (verbindlich), KI_ARCHITECTURE_V34.md, CODE_REVIEW_V34.md.
+# Doku im selben Ordner: ARCHITECTURE_FREEZE_V35.md (verbindlich), KI_ARCHITECTURE_V35.md, CODE_REVIEW_V35.md.
 import json
 import unicodedata
 import os
@@ -133,39 +141,58 @@ def _app_base_dir() -> Path:
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent
 
-# ifm Dark Theme: zentrale Farbpalette
+# moneo Design (V3.5): zentrale Farbpalette, Werte aus moneo.css des Nutzers
 IFM = {
-    # Hintergruende: neutrales Anthrazit statt Blaustich
-    "bg": "#1e2226", "bg_alt": "#262b30", "bg_input": "#2c3238",
-    "bg_hover": "#363d44", "bg_select": "#4a3a28",
+    # Flaechen: page = Fenster, panel = Gruppen (Karten), tile = Titelleisten, marked = Hover/Auswahl, field = Eingaben
+    "bg": "#333333", "bg_alt": "#414141", "bg_input": "#2C2C2C",
+    "bg_hover": "#555555", "bg_select": "#707070",
     # Text
-    "fg": "#e8eaed", "fg_dim": "#a3abb4", "fg_on_accent": "#ffffff",
-    # Gedaempftes ifm-Orange nur fuer Hauptaktionen und Akzente
-    "accent": "#d9822b", "accent_dk": "#a8621c", "accent_lt": "#eda25a",
+    "fg": "#FFFFFF", "fg_dim": "#C2C2C2", "fg_on_accent": "#333333",
+    # Orange fuer Hauptaktionen, Hover und Akzente; Blau fuer uebrige Buttons
+    "accent": "#FF9900", "accent_dk": "#D98200", "accent_lt": "#FFB84D",
+    "blue": "#596B81", "blue_border": "#7295C2",
     # Status
-    "ok": "#5fae62", "warn": "#e0a63a", "err": "#d9534f",
-    "border": "#454c54",
+    "ok": "#6BC149", "warn": "#FDCD33", "err": "#E0493B",
+    "border": "#555555", "field_line": "#6C6C6C", "row_line": "#222222",
 }
+
+
+def _ui_font_family(root) -> str:
+    """Roboto wie im moneo Design, sonst Segoe UI."""
+    try:
+        from tkinter import font as tkfont
+        return 'Roboto' if 'Roboto' in tkfont.families(root) else 'Segoe UI'
+    except Exception:
+        return 'Segoe UI'
 
 
 def apply_ifm_theme(root):
     """Theme vor dem Aufbau der UI setzen, auch fuer neue Dialog-Widgets."""
     root.configure(background=IFM['bg'])
+    family = _ui_font_family(root)
+    try:
+        from tkinter import font as tkfont
+        for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont', 'TkHeadingFont'):
+            tkfont.nametofont(name, root=root).configure(family=family, size=9)
+    except Exception:
+        pass
     # Tk-Widgets und Combobox-Popdowns, einschliesslich spaeterer Dialoge.
     for pattern, value in {
         '*Toplevel.background': IFM['bg'],
         '*Text.background': IFM['bg_input'],
+        '*Text.relief': 'flat', '*Text.borderWidth': 0, '*Text.highlightThickness': 1,
+        '*Listbox.relief': 'flat', '*Listbox.borderWidth': 0, '*Listbox.highlightThickness': 1,
         '*Text.foreground': IFM['fg'],
         '*Text.insertBackground': IFM['accent'],
         '*Text.selectBackground': IFM['bg_select'],
         '*Text.selectForeground': IFM['fg'],
-        '*Text.highlightBackground': IFM['border'],
+        '*Text.highlightBackground': IFM['field_line'],
         '*Text.highlightColor': IFM['accent'],
         '*Listbox.background': IFM['bg_input'],
         '*Listbox.foreground': IFM['fg'],
         '*Listbox.selectBackground': IFM['bg_select'],
         '*Listbox.selectForeground': IFM['fg'],
-        '*Listbox.highlightBackground': IFM['border'],
+        '*Listbox.highlightBackground': IFM['field_line'],
         '*Listbox.highlightColor': IFM['accent'],
     }.items():
         root.option_add(pattern, value, 80)
@@ -175,67 +202,110 @@ def apply_ifm_theme(root):
                     bordercolor=IFM['border'], lightcolor=IFM['border'],
                     darkcolor=IFM['border'], focuscolor=IFM['accent'])
     style.configure('TFrame', background=IFM['bg'])
-    style.configure('TLabel', background=IFM['bg'], foreground=IFM['fg'])
-    style.configure('TLabelframe', background=IFM['bg'], bordercolor=IFM['border'])
-    style.configure('TLabelframe.Label', background=IFM['bg'], foreground=IFM['accent_lt'],
-                    font=('Segoe UI', 9, 'bold'))
-    # Sekundaere Buttons neutral, Fokus/Hover mit Orange-Rahmen
-    style.configure('TButton', background=IFM['bg_hover'], foreground=IFM['fg'],
-                    padding=(10, 5), bordercolor=IFM['border'], focuscolor=IFM['bg_hover'])
-    style.map('TButton',
-              background=[('disabled', IFM['bg_alt']), ('pressed', IFM['bg_input']), ('active', '#414952')],
-              foreground=[('disabled', IFM['fg_dim'])],
-              bordercolor=[('active', IFM['accent']), ('focus', IFM['accent'])])
-    # Primaere Aktionen (Laden, UDT-Export, Bulk-Export) in gedaempftem ifm-Orange
+    # Gruppen als Karten mit Titelleiste
+    style.configure('TLabelframe', background=IFM['bg_alt'], bordercolor=IFM['border'], lightcolor=IFM['bg_alt'],
+                    darkcolor=IFM['bg_alt'], labeloutside=True, labelmargins=(0, 4, 0, 4))
+    style.configure('TLabelframe.Label', background=IFM['bg_alt'], foreground=IFM['fg'], font=(family, 10))
+    style.configure('CardTitle.TLabel', background=IFM['bg_hover'], foreground=IFM['fg'], font=(family, 10), padding=(10, 0))
+    # Buttons: blau mit blauem Rahmen, Hover orange
+    style.configure('TButton', background=IFM['blue'], foreground=IFM['fg'], padding=(10, 5),
+                    bordercolor=IFM['blue_border'], lightcolor=IFM['blue'], darkcolor=IFM['blue'], focuscolor=IFM['blue'])
+    hover = [('disabled', IFM['bg_alt']), ('pressed', IFM['accent_dk']), ('active', IFM['accent'])]
+    hover_text = [('disabled', IFM['fg_dim']), ('pressed', IFM['fg_on_accent']), ('active', IFM['fg_on_accent'])]
+    hover_line = [('disabled', IFM['border']), ('active', IFM['accent']), ('focus', IFM['accent'])]
+    hover_edge = [('disabled', IFM['bg_alt']), ('pressed', IFM['accent_dk']), ('active', IFM['accent'])]
+    style.map('TButton', background=hover, foreground=hover_text, bordercolor=hover_line,
+              lightcolor=hover_edge, darkcolor=hover_edge, focuscolor=hover_edge)
+    # Primaere Aktionen (Laden, UDT-Export, Bulk-Export): orange gefuellt, dunkle Schrift
     style.configure('Accent.TButton', background=IFM['accent'], foreground=IFM['fg_on_accent'],
-                    bordercolor=IFM['accent_dk'], focuscolor=IFM['accent'], font=('Segoe UI', 10, 'bold'))
-    style.map('Accent.TButton',
-              background=[('disabled', IFM['bg_alt']), ('pressed', IFM['accent_dk']), ('active', IFM['accent_lt'])],
-              foreground=[('disabled', IFM['fg_dim'])])
-    # Wichtige Neben-Aktion (UDT-Export-Einstellungen): orange Rahmen + Schrift, beim Hover orange gefuellt
-    style.configure('AccentOutline.TButton', background=IFM['bg_alt'], foreground=IFM['accent_lt'],
                     bordercolor=IFM['accent'], lightcolor=IFM['accent'], darkcolor=IFM['accent'],
-                    focuscolor=IFM['bg_alt'], padding=(10, 6), font=('Segoe UI', 10, 'bold'))
-    style.map('AccentOutline.TButton',
-              background=[('disabled', IFM['bg_alt']), ('pressed', IFM['accent_dk']), ('active', IFM['accent'])],
-              foreground=[('disabled', IFM['fg_dim']), ('active', IFM['fg_on_accent']), ('pressed', IFM['fg_on_accent'])])
-    style.configure('Dim.TLabel', background=IFM['bg'], foreground=IFM['fg_dim'])
-    style.configure('Hint.TLabel', background=IFM['bg'], foreground=IFM['fg_dim'], font=('Segoe UI', 9, 'italic'))
+                    focuscolor=IFM['accent'], font=(family, 10, 'bold'))
+    light_edge = [('disabled', IFM['bg_alt']), ('pressed', IFM['accent_dk']), ('active', IFM['accent_lt'])]
+    style.map('Accent.TButton', background=light_edge, lightcolor=light_edge, darkcolor=light_edge, focuscolor=light_edge,
+              foreground=[('disabled', IFM['fg_dim'])], bordercolor=[('disabled', IFM['border']), ('focus', IFM['fg'])])
+    # Wichtige Neben-Aktion (UDT-Export-Einstellungen): orange Rahmen + Schrift, beim Hover orange gefuellt
+    style.configure('AccentOutline.TButton', background=IFM['bg_input'], foreground=IFM['accent'],
+                    bordercolor=IFM['accent'], lightcolor=IFM['bg_input'], darkcolor=IFM['bg_input'],
+                    focuscolor=IFM['bg_input'], padding=(10, 6), font=(family, 10, 'bold'))
+    style.map('AccentOutline.TButton', background=hover, foreground=hover_text, bordercolor=hover_line,
+              lightcolor=hover_edge, darkcolor=hover_edge, focuscolor=hover_edge)
+    # Beschriftungen und Schalter: Grundstil auf der Seite, 'Card.*' innerhalb einer Gruppe (siehe _apply_card_styles)
+    style.configure('Card.TFrame', background=IFM['bg_alt'])
+    for prefix, background in (('', IFM['bg']), ('Card.', IFM['bg_alt'])):
+        style.configure(f'{prefix}TLabel', background=background, foreground=IFM['fg'])
+        style.configure(f'{prefix}Dim.TLabel', background=background, foreground=IFM['fg_dim'])
+        style.configure(f'{prefix}Warn.TLabel', background=background, foreground=IFM['warn'])
+        style.configure(f'{prefix}Hint.TLabel', background=background, foreground=IFM['fg_dim'], font=(family, 9))
+        for name in ('TCheckbutton', 'TRadiobutton'):
+            style.configure(prefix + name, background=background, foreground=IFM['fg'],
+                            indicatorbackground=IFM['bg_input'], indicatorforeground=IFM['accent'],
+                            upperbordercolor=IFM['field_line'], lowerbordercolor=IFM['field_line'])
+            style.map(prefix + name, background=[('active', background)],
+                      foreground=[('disabled', IFM['fg_dim']), ('active', IFM['accent_lt'])],
+                      indicatorbackground=[('disabled', IFM['bg_alt']), ('selected', IFM['accent'])])
     for name in ('TEntry', 'TCombobox'):
         style.configure(name, fieldbackground=IFM['bg_input'], background=IFM['bg_input'],
-                        foreground=IFM['fg'], insertcolor=IFM['accent'],
-                        arrowcolor=IFM['accent'], selectbackground=IFM['bg_select'],
-                        selectforeground=IFM['fg'])
+                        foreground=IFM['fg'], insertcolor=IFM['accent'], bordercolor=IFM['field_line'],
+                        lightcolor=IFM['bg_input'], darkcolor=IFM['bg_input'],
+                        arrowcolor=IFM['fg'], selectbackground=IFM['bg_select'], selectforeground=IFM['fg'])
         style.map(name,
                   fieldbackground=[('disabled', IFM['bg_alt']), ('readonly', IFM['bg_input'])],
                   foreground=[('disabled', IFM['fg_dim']), ('readonly', IFM['fg'])],
                   background=[('active', IFM['bg_hover']), ('readonly', IFM['bg_input'])],
+                  arrowcolor=[('disabled', IFM['field_line']), ('active', IFM['accent'])],
                   bordercolor=[('focus', IFM['accent'])])
-    for name in ('TCheckbutton', 'TRadiobutton'):
-        style.configure(name, background=IFM['bg'], foreground=IFM['fg'],
-                        indicatorbackground=IFM['bg_input'], indicatorforeground=IFM['accent'])
-        style.map(name, background=[('active', IFM['bg_hover'])],
-                  foreground=[('disabled', IFM['fg_dim'])],
-                  indicatorbackground=[('disabled', IFM['bg_alt']), ('selected', IFM['accent'])])
     style.configure('TNotebook', background=IFM['bg'], bordercolor=IFM['border'])
-    style.configure('TNotebook.Tab', background=IFM['bg_alt'], foreground=IFM['fg'], padding=(12, 6))
-    style.map('TNotebook.Tab', background=[('selected', IFM['bg_input']), ('active', IFM['bg_hover'])],
-              foreground=[('selected', IFM['accent_lt']), ('disabled', IFM['fg_dim'])],
-              lightcolor=[('selected', IFM['accent'])])
+    style.configure('TNotebook.Tab', background=IFM['bg'], foreground=IFM['fg_dim'], padding=(14, 6),
+                    bordercolor=IFM['border'], lightcolor=IFM['bg'])
+    style.map('TNotebook.Tab', background=[('selected', IFM['bg_alt']), ('active', IFM['bg_hover'])],
+              foreground=[('selected', IFM['fg']), ('active', IFM['fg'])],
+              lightcolor=[('selected', IFM['accent'])], bordercolor=[('selected', IFM['accent'])],
+              padding=[('selected', (14, 8))])
     style.configure('Treeview', background=IFM['bg_input'], fieldbackground=IFM['bg_input'],
                     foreground=IFM['fg'], bordercolor=IFM['border'], rowheight=25)
     style.map('Treeview', background=[('selected', IFM['bg_select'])],
               foreground=[('selected', IFM['fg'])])
-    style.configure('Treeview.Heading', background=IFM['bg_alt'], foreground=IFM['accent'], relief='flat')
-    style.map('Treeview.Heading', background=[('active', IFM['bg_hover'])])
+    style.configure('Treeview.Heading', background=IFM['bg_hover'], foreground=IFM['fg'], relief='flat')
+    style.map('Treeview.Heading', background=[('active', IFM['bg_select'])])
     for name in ('Vertical.TScrollbar', 'Horizontal.TScrollbar'):
-        style.configure(name, background=IFM['bg_hover'], troughcolor=IFM['bg_alt'],
-                        arrowcolor=IFM['accent'], bordercolor=IFM['border'])
-        style.map(name, background=[('active', IFM['accent']), ('pressed', IFM['accent_dk'])])
-    root.option_add('*TCombobox*Listbox.background', IFM['bg_input'], 80)
+        style.configure(name, background=IFM['bg_hover'], troughcolor=IFM['bg_input'],
+                        arrowcolor=IFM['fg_dim'], bordercolor=IFM['border'],
+                        lightcolor=IFM['bg_hover'], darkcolor=IFM['bg_hover'])
+        style.map(name, background=[('disabled', IFM['bg_alt']), ('pressed', IFM['accent']), ('active', IFM['bg_select'])])
+    root.option_add('*TCombobox*Listbox.background', IFM['bg_hover'], 80)
     root.option_add('*TCombobox*Listbox.foreground', IFM['fg'], 80)
     root.option_add('*TCombobox*Listbox.selectBackground', IFM['bg_select'], 80)
     return style
+
+
+CARD_STYLES = ('TFrame', 'TLabel', 'Dim.TLabel', 'Warn.TLabel', 'Hint.TLabel', 'TCheckbutton', 'TRadiobutton')
+
+
+def _apply_card_styles(widget, inside: bool = False):
+    """Widgets innerhalb einer Gruppe (LabelFrame) auf die Kartenfarbe stellen. Nach jedem Aufbau aufrufen;
+    neue Widgets brauchen dadurch keinen eigenen Stil."""
+    for child in widget.winfo_children():
+        kind = child.winfo_class()
+        if inside:
+            name = str(child.cget('style')) or kind if kind in ('TFrame', 'TLabel', 'TCheckbutton', 'TRadiobutton') else ''
+            if name in CARD_STYLES:
+                child.configure(style='Card.' + name)
+        if kind == 'TLabelframe':
+            _place_card_title(child)
+        _apply_card_styles(child, inside or kind == 'TLabelframe')
+
+
+def _place_card_title(frame):
+    """Titelleiste ueber die ganze Breite der Gruppe. Text kommt immer vom LabelFrame (Sprachumschaltung);
+    place() veraendert die angeforderte Groesse der Gruppe nicht."""
+    bar = getattr(frame, 'card_title', None)
+    if bar is None or not bar.winfo_exists():
+        bar = frame.card_title = ttk.Label(frame, style='CardTitle.TLabel')
+        from tkinter import font as tkfont
+        font = tkfont.Font(root=frame, font=ttk.Style(frame).lookup('CardTitle.TLabel', 'font'))
+        bar.place(x=0, y=0, relwidth=1, height=font.metrics('linespace') + 8, bordermode='outside')
+    bar.configure(text=frame.cget('text'))
+
 
 class _ParentedMessageBox:
     """Leitet Meldungen an tkinter.messagebox weiter und setzt das Hauptfenster als parent.
@@ -291,7 +361,7 @@ class _ToolTip:
 
 
 APP_NAME = 'IODD to UDT Builder'
-APP_VERSION = '3.4'
+APP_VERSION = '3.5'
 
 IODD_NS = {'iodd': 'http://www.io-link.com/IODD/2010/10'}
 SUPPORTED_IODD_NAMESPACES = (
@@ -742,6 +812,120 @@ class BitLayoutBuilder:
         return '\n'.join(lines)
 
 
+# ------------------------------------------------------------ GSDML (V3.5)
+GSDML_TYPE_BYTES = {'Integer8': 1, 'Unsigned8': 1, 'Boolean': 1, 'Integer16': 2, 'Unsigned16': 2, 'Integer32': 4,
+                    'Unsigned32': 4, 'Float32': 4, 'Integer64': 8, 'Unsigned64': 8, 'Float64': 8}
+
+
+def _gsdml_tag(elem) -> str:
+    return elem.tag.rsplit('}', 1)[-1] if isinstance(elem.tag, str) else ''
+
+
+def _gsdml_children(elem, *tags):
+    return [c for c in elem if _gsdml_tag(c) in tags] if elem is not None else []
+
+
+def _gsdml_items(io_data, direction: str, texts: Dict[str, str]):
+    """[(Bytes, Text)] je DataItem; None, wenn ein Datentyp nicht bestimmbar ist (z. B. PROFIsafe)."""
+    items = []
+    for part in _gsdml_children(io_data, direction):
+        for item in _gsdml_children(part, 'DataItem'):
+            size = GSDML_TYPE_BYTES.get(item.get('DataType', ''))
+            if size is None and (item.get('Length') or '').isdigit():
+                size = int(item.get('Length'))
+            if size is None:
+                return None
+            items.append((size, texts.get(item.get('TextId', ''), item.get('TextId', ''))))
+    return items
+
+
+def _gsdml_family(file_name: str, masters: list) -> str:
+    """Serie aus dem genormten Dateinamen GSDML-V2.43-ifm-AL16xx-20260714.xml -> AL16xx."""
+    match = re.match(r'(?i)GSDML-V[\d.]+-(.+?)-(.+)-\d{8}(?:-\d+)?$', Path(file_name).stem)
+    return match.group(2) if match else (masters[0] if masters else Path(file_name).stem)
+
+
+def parse_gsdml(data: bytes, file_name: str) -> dict:
+    """Liest Master (DeviceAccessPoints) und ihre IO-Link-Submodule mit PQI.
+    Rueckgabe: {'family', 'file', 'masters': {Name: [Submodul, ...]}}; Submodul = {'name', 'input', 'output', 'pqi_byte'}.
+    input = Nutzdatenbytes vor dem PQI-Byte. Submodule, bei denen das PQI-Byte vor den Daten liegt, werden ausgelassen."""
+    root = ET.fromstring(data)
+    texts, by_id = {}, {}
+    for elem in root.iter():
+        tag = _gsdml_tag(elem)
+        if tag == 'PrimaryLanguage':
+            texts = {t.get('TextId', ''): t.get('Value', '') for t in elem}
+        elif tag in ('ModuleItem', 'SubmoduleItem') and elem.get('ID'):
+            by_id[(tag, elem.get('ID'))] = elem
+
+    def _name(elem) -> str:
+        for info in _gsdml_children(elem, 'ModuleInfo'):
+            for name in _gsdml_children(info, 'Name'):
+                return ' '.join(texts.get(name.get('TextId', ''), '').split())
+        return ''
+
+    def _submodule(elem, fallback_name=''):
+        name = _name(elem)
+        if 'PQI' not in name.upper() and fallback_name:
+            name = fallback_name
+        io_data = next(iter(_gsdml_children(elem, 'IOData')), None)
+        inputs, outputs = _gsdml_items(io_data, 'Input', texts), _gsdml_items(io_data, 'Output', texts)
+        if not inputs or outputs is None:
+            return None
+        pqi = [i for i, (size, text) in enumerate(inputs)
+               if size == 1 and ('PQI' in text.upper() or 'PORT QUALIFIER' in text.upper())]
+        if not pqi and 'PQI' in name.upper() and inputs[-1][0] == 1:
+            pqi = [len(inputs) - 1]      # aeltere ifm-GSDML: Item heisst 'Port Status', Submodul '... + PQI'
+        if not pqi or pqi[-1] == 0:
+            return None                  # kein PQI bzw. keine Prozessdaten davor
+        pqi_byte = sum(size for size, _text in inputs[:pqi[-1]])
+        return {'name': name or elem.get('ID', ''), 'input': pqi_byte, 'output': sum(size for size, _t in outputs),
+                'pqi_byte': pqi_byte}
+
+    masters = {}
+    for dap in root.iter():
+        if _gsdml_tag(dap) != 'DeviceAccessPointItem':
+            continue
+        found = {}
+        for use in _gsdml_children(dap, 'UseableModules'):
+            for ref in _gsdml_children(use, 'ModuleItemRef'):
+                module = by_id.get(('ModuleItem', ref.get('ModuleItemTarget', '')))
+                if module is None:
+                    continue
+                candidates = [(by_id.get(('SubmoduleItem', r.get('SubmoduleItemTarget', ''))), '')
+                              for u in _gsdml_children(module, 'UseableSubmodules') for r in _gsdml_children(u, 'SubmoduleItemRef')]
+                candidates += [(v, _name(module)) for lst in _gsdml_children(module, 'VirtualSubmoduleList')
+                               for v in _gsdml_children(lst, 'VirtualSubmoduleItem')]
+                for elem, fallback in candidates:
+                    submodule = _submodule(elem, fallback) if elem is not None else None
+                    if submodule:
+                        found.setdefault((submodule['name'], submodule['input'], submodule['output']), submodule)
+        if found:
+            name = _name(dap) or dap.get('DNS_CompatibleName') or dap.get('ID', '')
+            masters[name] = sorted(found.values(), key=lambda x: (x['input'], x['output'], x['name']))
+    if not masters:
+        raise ValueError(f'{Path(file_name).name}: keine IO-Link Submodule mit PQI gefunden / no IO-Link submodules with PQI found')
+    return {'family': _gsdml_family(file_name, sorted(masters)), 'file': Path(file_name).name, 'masters': masters}
+
+
+def load_gsdml_file(path) -> List[dict]:
+    """GSDML-XML oder ZIP mit GSDML-XML(s). ZIP-Inhalte werden nur im Speicher gelesen, nicht entpackt."""
+    path = Path(path)
+    if path.suffix.lower() != '.zip':
+        return [parse_gsdml(path.read_bytes(), path.name)]
+    result, errors = [], []
+    with zipfile.ZipFile(path) as archive:
+        names = sorted(n for n in archive.namelist() if Path(n).name.lower().startswith('gsdml') and n.lower().endswith('.xml'))
+        for name in names:
+            try:
+                result.append(parse_gsdml(archive.read(name), Path(name).name))
+            except (ValueError, ET.ParseError) as exc:
+                errors.append(str(exc))
+    if not result:
+        raise ValueError('; '.join(errors) or f'{path.name}: keine GSDML-XML enthalten / contains no GSDML XML')
+    return result
+
+
 class BitLayoutApp:
     # Standardbausteine fuer neue Konfigurationen (eingefroren). 'scaling' ist optional waehlbar.
     # V3.2: Standardkonfiguration – einzige Quelle aller Defaults (vom Nutzer vorgegeben, eingefroren)
@@ -758,6 +942,9 @@ class BitLayoutApp:
         'with_pqi': False,
         'pqi_export_mode': 'both',
         'pqi_format': 'bits',
+        'pqi_input_mode': 'auto',      # V3.5: auto | device | fixed (Eingangslaenge des Submoduls)
+        'pqi_input_length': 8,
+        'gsdml_files': [],
         'multibit_byte_mode': 'bits',
         'filename_prefix': 'type_',
         'filename_separator': '_',
@@ -768,6 +955,9 @@ class BitLayoutApp:
     }
     DEFAULT_COMMENT_PARTS = tuple(DEFAULT_CONFIG['parts'])
     DEFAULT_PREFIX = DEFAULT_CONFIG['filename_prefix']
+    # V3.5: Eingangslaengen der ifm-Submodule mit PQI (GSDML AL16xx und AL1x0x), Grundlage fuer 'auto'
+    SUBMODULE_INPUT_LENGTHS = (1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 24, 32)
+    PQI_INPUT_LENGTH_MAX = 255
 
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -808,6 +998,11 @@ class BitLayoutApp:
         self.with_pqi_var = tk.BooleanVar(value=False)
         self.pqi_export_mode_var = tk.StringVar(value=self.DEFAULT_CONFIG['pqi_export_mode'])
         self.pqi_format_var = tk.StringVar(value='bits')
+        self.pqi_input_mode_var = tk.StringVar(value=self.DEFAULT_CONFIG['pqi_input_mode'])
+        self.pqi_input_length_var = tk.StringVar(value=str(self.DEFAULT_CONFIG['pqi_input_length']))
+        self.pqi_submodule_choice: Dict[str, dict] = {}   # V3.5: je Geraet (Name der Haupt-XML), nur fuer die Sitzung
+        self.gsdml_catalog: Dict[str, dict] = {}          # Serie -> parse_gsdml(...)
+        self.gsdml_loaded_paths: set = set()
         self.multibit_byte_mode_var = tk.StringVar(value='bits')
         self.filename_prefix_var = tk.StringVar(value=self.DEFAULT_PREFIX)
         self.filename_separator_var = tk.StringVar(value='_')
@@ -1040,6 +1235,7 @@ class BitLayoutApp:
         self.startup_notice_shown = False
         self._download_wait = None  # V2.8: Zustand der Download-Ueberwachung (None = inaktiv)
         self.setup_ui()
+        _apply_card_styles(self.root)
         self.root.protocol('WM_DELETE_WINDOW', self.on_close)
         self._refresh_comment_builder_ui()
         if self.ui_language_loaded_from_config:
@@ -1066,7 +1262,7 @@ class BitLayoutApp:
     def _build_tool_info_text(self) -> str:
         return (
             f'{APP_NAME} V{APP_VERSION}\n'
-            'Basis / Base: 2026-04-14; Revision V3.4: 2026-12-02\n\n'
+            'Basis / Base: 2026-04-14; Revision V3.5: 2026-12-18\n\n'
             'Deutsch:\n'
             f'{APP_NAME} unterstützt beim Einlesen und Analysieren von IODD-Dateien sowie beim Aufbereiten von Prozessdaten für SPS-nahe Weiterverarbeitung. '
             'Das Tool zeigt ProcessData IN/OUT, Bitbelegungen, Kollisionen und Geräteinformationen an und kann daraus CSV- und UDT-Dateien erzeugen.\n\n'
@@ -1088,6 +1284,7 @@ class BitLayoutApp:
 
     def _center_window(self, window, width: Optional[int] = None, height: Optional[int] = None):
         """Positioniert ein Popup mittig ueber dem Hauptfenster und haelt es im sichtbaren Bildschirmbereich."""
+        _apply_card_styles(window)
         try:
             window.update_idletasks()
             w = int(width or window.winfo_reqwidth())
@@ -1421,6 +1618,7 @@ class BitLayoutApp:
             self.external_writable_checkbutton.configure(text=self.tr('udt_external_writable'))
             self.comment_preview_label.configure(text=self.tr('comment_preview'))
             self._refresh_comment_builder_ui()
+        _apply_card_styles(self.root)      # Titelleisten in der neuen Sprache
 
     def _extract_language_code(self, file_path: str) -> str:
         file_name = Path(file_path).name
@@ -1707,6 +1905,10 @@ class BitLayoutApp:
             'with_pqi': bool(config.get('with_pqi', False)),
             'pqi_export_mode': _choice(config.get('pqi_export_mode'), ('without', 'with', 'both'), self.DEFAULT_CONFIG['pqi_export_mode']),
             'pqi_format': _choice(config.get('pqi_format'), ('bits', 'byte'), 'bits'),
+            'pqi_input_mode': _choice(config.get('pqi_input_mode'), ('auto', 'device', 'fixed'), self.DEFAULT_CONFIG['pqi_input_mode']),
+            'pqi_input_length': self._parse_input_length(config.get('pqi_input_length')) or self.DEFAULT_CONFIG['pqi_input_length'],
+            'gsdml_files': [str(x) for x in config.get('gsdml_files', []) if isinstance(x, str) and x.strip()]
+                           if isinstance(config.get('gsdml_files', []), list) else [],
             'multibit_byte_mode': _choice(config.get('multibit_byte_mode'), ('bits', 'byte'), 'bits'),
             'filename_prefix': str(config.get('filename_prefix', self.DEFAULT_PREFIX)).strip() or self.DEFAULT_PREFIX,
             'filename_separator': self._clean_name_separator(config.get('filename_separator', '_')),
@@ -1732,6 +1934,8 @@ class BitLayoutApp:
                 self.with_pqi_var.set(bool(cfg.get('with_pqi', False)))
                 self.pqi_export_mode_var.set(cfg.get('pqi_export_mode', self.DEFAULT_CONFIG['pqi_export_mode']))
                 self.pqi_format_var.set(cfg.get('pqi_format', 'bits'))
+                self.pqi_input_mode_var.set(cfg.get('pqi_input_mode', self.DEFAULT_CONFIG['pqi_input_mode']))
+                self.pqi_input_length_var.set(str(cfg.get('pqi_input_length', self.DEFAULT_CONFIG['pqi_input_length'])))
                 self.multibit_byte_mode_var.set(cfg.get('multibit_byte_mode', 'bits'))
                 self.filename_prefix_var.set(cfg.get('filename_prefix', self.DEFAULT_PREFIX))
                 self.filename_separator_var.set(cfg.get('filename_separator', '_'))
@@ -1754,6 +1958,8 @@ class BitLayoutApp:
         self.with_pqi_var.set(bool(cfg.get('with_pqi', False)))
         self.pqi_export_mode_var.set(cfg.get('pqi_export_mode', self.DEFAULT_CONFIG['pqi_export_mode']))
         self.pqi_format_var.set(cfg.get('pqi_format', 'bits'))
+        self.pqi_input_mode_var.set(cfg.get('pqi_input_mode', self.DEFAULT_CONFIG['pqi_input_mode']))
+        self.pqi_input_length_var.set(str(cfg.get('pqi_input_length', self.DEFAULT_CONFIG['pqi_input_length'])))
         self.multibit_byte_mode_var.set(cfg.get('multibit_byte_mode', 'bits'))
         self.filename_prefix_var.set(cfg.get('filename_prefix', self.DEFAULT_PREFIX))
         self.filename_separator_var.set(cfg.get('filename_separator', '_'))
@@ -1775,6 +1981,8 @@ class BitLayoutApp:
         self.comment_config['with_pqi'] = bool(self.with_pqi_var.get())
         self.comment_config['pqi_export_mode'] = self.pqi_export_mode_var.get()
         self.comment_config['pqi_format'] = self.pqi_format_var.get()
+        self.comment_config['pqi_input_mode'] = self.pqi_input_mode_var.get()
+        self.comment_config['pqi_input_length'] = self.pqi_input_length_var.get()
         self.comment_config['multibit_byte_mode'] = self.multibit_byte_mode_var.get()
         self.comment_config['filename_prefix'] = self.filename_prefix_var.get().strip() or self.DEFAULT_PREFIX
         self.comment_config['filename_separator'] = self._clean_name_separator(self.filename_separator_var.get())
@@ -1782,6 +1990,9 @@ class BitLayoutApp:
         self.comment_config['filename_vendor'] = bool(self.filename_vendor_var.get())
         self.comment_config['filename_sensor'] = bool(self.filename_sensor_var.get())
         self.comment_config['filename_language'] = bool(self.filename_language_var.get())
+        self._write_comment_config()
+
+    def _write_comment_config(self):
         self.comment_config = self._normalize_comment_config(self.comment_config)
         self.comment_config_path.write_text(
             json.dumps(self.comment_config, ensure_ascii=False, indent=2),
@@ -2085,6 +2296,7 @@ class BitLayoutApp:
             _create_separator_field(right_group, 1, 5, 6, 5)
             _create_separator_field(right_group, 2, 6, 7, 6)
 
+        _apply_card_styles(self.separator_editor_frame, inside=True)
         self._update_comment_preview()
 
     def _handle_comment_listbox_select(self, source_listbox):
@@ -2284,10 +2496,14 @@ class BitLayoutApp:
                'both': 'mit + ohne PQI' if de else 'with + without PQI'}[self.pqi_export_mode_var.get()]
         if self.pqi_export_mode_var.get() != 'without':
             pqi += ' (BYTE)' if self.pqi_format_var.get() == 'byte' else ' (Bits)'
+            pqi += {'auto': ', Submodul auto' if de else ', submodule auto',
+                    'device': ', direkt nach Gerätedaten' if de else ', directly after device data',
+                    'fixed': f', Submodul {self.pqi_input_length_var.get()} I' if de else
+                             f', submodule {self.pqi_input_length_var.get()} I'}.get(self.pqi_input_mode_var.get(), '')
         mb = ('Mehrbit: BYTE' if de else 'Multi-bit: BYTE') if self.multibit_byte_mode_var.get() == 'byte' else ('Mehrbit: Bits' if de else 'Multi-bit: bits')
         self.export_settings_summary_var.set(f'{pqi} · {mb}')
 
-    def _build_export_settings_panel(self, parent, wraplength: int = 600):
+    def _build_export_settings_panel(self, parent, wraplength: int = 600, devices: Optional[list] = None):
         """Alle Export-Einstellungen als Frame. Wird im Dialog Export-Einstellungen und im Bulk-Dialog verwendet.
         Rueckgabe: (frame, cleanup). cleanup() entfernt die Variablen-Traces und muss beim Schliessen aufgerufen werden."""
         de = self.current_ui_language == 'de'
@@ -2304,8 +2520,8 @@ class BitLayoutApp:
         ttk.Label(pqi, text='Darstellung:' if de else 'Representation:').grid(row=0, column=1, sticky='w', padx=(24, 0))
         ttk.Radiobutton(pqi, text='Bit granular (8 × BOOL)', value='bits', variable=self.pqi_format_var).grid(row=1, column=1, sticky='w', padx=(24, 0))
         ttk.Radiobutton(pqi, text='Als BYTE' if de else 'As BYTE', value='byte', variable=self.pqi_format_var).grid(row=2, column=1, sticky='w', padx=(24, 0))
-        ttk.Label(pqi, text=('Nur ProcessData IN. Variante „Mit PQI“ erhält den Suffix _PQI.' if de else
-                             'ProcessData IN only. The PQI variant receives the suffix _PQI.'),
+        ttk.Label(pqi, text=('Nur ProcessData IN. Variante „Mit PQI“ erhält den Zusatz _<Eingangslänge>I+PQI, z. B. _8I+PQI.' if de else
+                             'ProcessData IN only. The PQI variant receives the suffix _<input length>I+PQI, e.g. _8I+PQI.'),
                   style='Hint.TLabel', wraplength=wraplength // 2).grid(row=3, column=0, columnspan=2, sticky='w', pady=(6, 0))
 
         mb = ttk.LabelFrame(panel, text='Zusammenhängende Mehrbit-Felder' if de else 'Contiguous multi-bit fields', padding=10)
@@ -2320,8 +2536,63 @@ class BitLayoutApp:
                             'The whole byte is exported as BYTE with its bit 0..7 layout in the comment.'),
                   style='Hint.TLabel', wraplength=wraplength // 2, justify='left').grid(row=2, column=0, sticky='w', pady=(6, 0))
 
+        # V3.5: Lage des PQI-Bytes = Eingangslaenge des im TIA Portal gewaehlten Submoduls
+        position = ttk.LabelFrame(panel, text='PQI-Position (Eingangslänge des Submoduls im TIA Portal)' if de else
+                                  'PQI position (input length of the submodule in TIA Portal)', padding=10)
+        position.grid(row=1, column=0, columnspan=2, sticky='ew', pady=(10, 0))
+        position.columnconfigure(5, weight=1)
+        auto_button = ttk.Radiobutton(position, text='Automatisch' if de else 'Automatic', value='auto', variable=self.pqi_input_mode_var)
+        auto_button.grid(row=0, column=0, sticky='w')
+        lengths = ', '.join(map(str, self.SUBMODULE_INPUT_LENGTHS))
+        _ToolTip(auto_button, (f'Kleinste passende Submodul-Länge laut GSDML AL16xx und AL1x0x: {lengths} Byte. '
+                               'Andere Master (z. B. ältere AL1300–AL1303, AL1900: nur 1, 2, 4, 8, 16, 32) fest oder über die GSDML wählen.' if de else
+                               f'Smallest matching submodule length according to GSDML AL16xx and AL1x0x: {lengths} bytes. '
+                               'For other masters (e.g. older AL1300–AL1303, AL1900: only 1, 2, 4, 8, 16, 32) use a fixed value or the GSDML.'))
+        device_button = ttk.Radiobutton(position, text='Direkt nach Gerätedaten' if de else 'Directly after device data',
+                                        value='device', variable=self.pqi_input_mode_var)
+        device_button.grid(row=0, column=1, sticky='w', padx=(16, 0))
+        _ToolTip(device_button, 'Verhalten bis V3.4: kein Auffüllen.' if de else 'Behaviour up to V3.4: no padding.')
+        ttk.Radiobutton(position, text='Fest (Byte):' if de else 'Fixed (bytes):', value='fixed',
+                        variable=self.pqi_input_mode_var).grid(row=0, column=2, sticky='w', padx=(16, 0))
+        length_box = ttk.Combobox(position, textvariable=self.pqi_input_length_var, width=5,
+                                  values=[str(n) for n in self.SUBMODULE_INPUT_LENGTHS])
+        length_box.grid(row=0, column=3, sticky='w', padx=(4, 0))
+        _ToolTip(length_box, (f'Länge aus der Liste oder eigener Wert (1–{self.PQI_INPUT_LENGTH_MAX}) für andere Master.' if de else
+                              f'Length from the list or your own value (1–{self.PQI_INPUT_LENGTH_MAX}) for other masters.'))
+        # Auswahl oder Eintippen einer Laenge schaltet auf 'Fest', sonst bliebe die Eingabe ohne Wirkung
+        for event in ('<<ComboboxSelected>>', '<KeyRelease>'):
+            length_box.bind(event, lambda e: None if getattr(e, 'keysym', '') in ('Tab', 'Shift_L', 'Shift_R', 'Escape', 'ISO_Left_Tab')
+                            else self.pqi_input_mode_var.set('fixed'))
+        choice_var = tk.StringVar()
+
+        def refresh_choice():
+            keys = {self._device_key(d['main']) for d in self._pqi_table_devices(devices)}
+            count = len(keys & set(self.pqi_submodule_choice))
+            choice_var.set('' if not count else
+                           (f'GSDML-Auswahl aktiv für {count} Gerät(e), hat Vorrang' if de else
+                            f'GSDML selection active for {count} device(s), takes precedence'))
+            refresh_example()
+
+        def open_table():
+            owner = panel.winfo_toplevel()
+
+            def done():
+                refresh_choice()
+                owner.grab_set()
+            self.show_pqi_master_table(self._pqi_table_devices(devices), on_close=done)
+
+        table_button = ttk.Button(position, text='Master / Submodul je Gerät (GSDML) …' if de else 'Master / submodule per device (GSDML) …',
+                                  command=open_table, style='AccentOutline.TButton')
+        table_button.grid(row=0, column=4, sticky='w', padx=(20, 0))
+        _ToolTip(table_button, ('GSDML importieren und je Gerät IO-Link Master und Submodul in einer Tabelle wählen.' if de else
+                                'Import a GSDML and select IO-Link master and submodule per device in a table.'))
+        ttk.Label(position, textvariable=choice_var, foreground=IFM['accent_lt']).grid(
+            row=2, column=0, columnspan=6, sticky='w')
+        ttk.Label(position, text=self._pqi_check_hint(), style='Warn.TLabel', wraplength=wraplength, justify='left').grid(
+            row=1, column=0, columnspan=6, sticky='w', pady=(6, 0))
+
         names = ttk.LabelFrame(panel, text='Datei- und Typname' if de else 'File and type name', padding=10)
-        names.grid(row=1, column=0, columnspan=2, sticky='ew', pady=(10, 0))
+        names.grid(row=2, column=0, columnspan=2, sticky='ew', pady=(10, 0))
         ttk.Label(names, text='Präfix:' if de else 'Prefix:').grid(row=0, column=0, sticky='w')
         ttk.Entry(names, textvariable=self.filename_prefix_var, width=14).grid(row=0, column=1, columnspan=2, sticky='w', padx=(6, 0))
         # Reihenfolge wie im Dateinamen: Hersteller | Trennzeichen | Sensor | Trennzeichen | Sprache
@@ -2342,23 +2613,27 @@ class BitLayoutApp:
                 if cleaned != var.get():
                     var.set(cleaned)
                     return
-            layout = self.layout_in or TelegramLayout('IN', 8)
+            # Ohne geladenes Geraet: VVB001 mit 20 Byte; bei fester Laenge kurz, damit jede Laenge ein Beispiel ergibt
+            layout = self.layout_in or TelegramLayout('IN', 8 if self.pqi_input_mode_var.get() == 'fixed' else 160)
             with_pqi = self.pqi_export_mode_var.get() != 'without'
             saved_info, saved_lang = self.device_info, self.current_language_code
             if not self.device_info:
-                self.device_info = dict(device_name='SM6420', vendor_name_raw='ifm electronic gmbh')
+                self.device_info = dict(device_name='VVB001', vendor_name_raw='ifm electronic gmbh')
                 self.current_language_code = saved_lang or 'en'
             try:
-                example = self._build_export_basename(layout, with_pqi)
+                example = ('Beispiel: ' if de else 'Example: ') + self._build_export_basename(layout, with_pqi) + '.udt'
+            except ValueError as exc:       # V3.5: gewaehltes Submodul zu klein / Laenge ungueltig
+                example = str(exc)
             finally:
                 self.device_info, self.current_language_code = saved_info, saved_lang
-            example_var.set(('Beispiel: ' if de else 'Example: ') + example + '.udt')
+            example_var.set(example)
 
         traces = []
         for var in (self.filename_prefix_var, self.filename_separator_var, self.filename_separator_lang_var,
-                    self.filename_vendor_var, self.filename_sensor_var, self.filename_language_var, self.pqi_export_mode_var):
+                    self.filename_vendor_var, self.filename_sensor_var, self.filename_language_var, self.pqi_export_mode_var,
+                    self.pqi_input_mode_var, self.pqi_input_length_var):
             traces.append((var, var.trace_add('write', refresh_example)))
-        refresh_example()
+        refresh_choice()
 
         def cleanup():
             for var, trace_id in traces:
@@ -2373,12 +2648,17 @@ class BitLayoutApp:
     def _snapshot_export_settings(self) -> dict:
         names = ('pqi_export_mode_var', 'pqi_format_var', 'multibit_byte_mode_var', 'filename_prefix_var',
                  'filename_separator_var', 'filename_separator_lang_var', 'filename_vendor_var',
-                 'filename_sensor_var', 'filename_language_var')
-        return {n: getattr(self, n).get() for n in names}
+                 'filename_sensor_var', 'filename_language_var', 'pqi_input_mode_var', 'pqi_input_length_var')
+        snapshot = {n: getattr(self, n).get() for n in names}
+        snapshot['pqi_submodule_choice'] = dict(self.pqi_submodule_choice)
+        return snapshot
 
     def _restore_export_settings(self, snapshot: dict):
         for name, value in snapshot.items():
-            getattr(self, name).set(value)
+            if name == 'pqi_submodule_choice':
+                self.pqi_submodule_choice = dict(value)
+            else:
+                getattr(self, name).set(value)
 
     def show_export_settings(self):
         de = self.current_ui_language == 'de'
@@ -2409,6 +2689,277 @@ class BitLayoutApp:
         self._center_window(dialog)
         dialog.grab_set()
 
+    # ------------------------------------------------------------ PQI-Position (V3.5)
+    @classmethod
+    def _parse_input_length(cls, value) -> int:
+        """Eingangslaenge 1..PQI_INPUT_LENGTH_MAX, sonst 0 (ungueltig)."""
+        text = str(value if value is not None else '').strip()
+        return int(text) if re.fullmatch(r'[0-9]{1,3}', text) and 1 <= int(text) <= cls.PQI_INPUT_LENGTH_MAX else 0
+
+    @staticmethod
+    def _device_key(main_file) -> str:
+        """Schluessel je Geraet: Dateiname der Haupt-XML (bleibt gleich, auch wenn ein ZIP erneut entpackt wird)."""
+        return Path(str(main_file or '')).name.lower()
+
+    def _pqi_byte_from_settings(self, used: int) -> int:
+        """PQI-Byte fuer 'used' Byte Geraetedaten nach der Einstellung pqi_input_mode."""
+        de = self.current_ui_language == 'de'
+        mode = self.pqi_input_mode_var.get()
+        if mode == 'fixed':
+            length = self._parse_input_length(self.pqi_input_length_var.get())
+            if not length:
+                raise ValueError(f'Eingangslänge des Submoduls ungültig (1–{self.PQI_INPUT_LENGTH_MAX} Byte).' if de else
+                                 f'Invalid submodule input length (1–{self.PQI_INPUT_LENGTH_MAX} bytes).')
+            if length < used:
+                raise ValueError(f'Submodul mit {length} Byte Eingang ist zu klein: Das Gerät liefert {used} Byte.' if de else
+                                 f'Submodule with {length} input bytes is too small: the device provides {used} bytes.')
+            return length
+        if mode == 'auto':
+            return next((n for n in self.SUBMODULE_INPUT_LENGTHS if n >= used), used)
+        return used
+
+    def _pqi_byte_no(self, layout) -> int:
+        """Byteposition des PQI im Eingangsabbild. Einzige Quelle fuer UDT, Dateiname und STEP 7 Symbole."""
+        used = (layout.total_bits + 7) // 8
+        choice = self.pqi_submodule_choice.get(self._device_key(self.device_info.get('file_path')))
+        if not choice:
+            return self._pqi_byte_from_settings(used)
+        if choice['pqi_byte'] < used:
+            raise ValueError(f'Submodul „{choice["submodule"]}“ ist zu klein: Das Gerät liefert {used} Byte.'
+                             if self.current_ui_language == 'de' else
+                             f'Submodule "{choice["submodule"]}" is too small: the device provides {used} bytes.')
+        return choice['pqi_byte']
+
+    def _pqi_check_hint(self) -> str:
+        return ('⚠ PQI-Position unbedingt prüfen: PQI ist das letzte Eingangsbyte des Submoduls, das im TIA Portal angelegt ist. '
+                'Die Gerätedaten stehen vorne, leere Bytes dahinter. Lage des PQI-Bytes vor der Inbetriebnahme in der Beobachtungstabelle kontrollieren.'
+                if self.current_ui_language == 'de' else
+                '⚠ Always verify the PQI position: PQI is the last input byte of the submodule configured in TIA Portal. '
+                'The device data come first, followed by empty bytes. Check the position of the PQI byte in a watch table before commissioning.')
+
+    def _pqi_export_info(self) -> str:
+        """Eine Zeile zum geladenen Geraet fuer die Exportmeldung, '' ohne PQI-Export."""
+        if not self.layout_in or self.pqi_export_mode_var.get() == 'without':
+            return ''
+        byte_no = self._pqi_byte_no(self.layout_in)
+        used = (self.layout_in.total_bits + 7) // 8
+        choice = self.pqi_submodule_choice.get(self._device_key(self.device_info.get('file_path')))
+        source = f', {choice["master"]}: {choice["submodule"]}' if choice else ''
+        name = self.device_info.get('device_name', '')
+        empty = byte_no - used
+        return (f'{name}: Gerätedaten {used} Byte, {empty or "keine"} leere Bytes, PQI = Byte {byte_no}{source}' if self.current_ui_language == 'de' else
+                f'{name}: device data {used} bytes, {empty or "no"} empty bytes, PQI = byte {byte_no}{source}')
+
+    def _pqi_message(self, infos) -> str:
+        """Pruefhinweis mit PQI-Positionen fuer Exportmeldungen."""
+        infos = list(dict.fromkeys(i for i in infos if i))
+        if not infos:
+            return ''
+        shown = infos[:15] + ([f'… (+{len(infos) - 15})'] if len(infos) > 15 else [])
+        return '\n\n' + self._pqi_check_hint() + '\n' + '\n'.join(shown)
+
+    def _pqi_table_devices(self, devices=None) -> List[dict]:
+        """Geraete fuer die Master-/Submodul-Tabelle: ZIP-Pakete oder das geladene Geraet."""
+        if devices is not None:
+            return devices
+        if not self.layout_in and not self.layout_out:
+            return []
+        info = self.device_info
+        return [{'main': info.get('file_path', ''), 'vendor': info.get('vendor_name_raw') or info.get('vendor', ''),
+                 'product': info.get('product_name') or info.get('device_name', ''),
+                 'in_bits': self.layout_in.total_bits if self.layout_in else 0,
+                 'out_bits': self.layout_out.total_bits if self.layout_out else 0}]
+
+    def _add_gsdml_files(self, paths) -> List[str]:
+        """Liest GSDML-Dateien in den Katalog (gleiche Serie wird ersetzt). Rueckgabe: Fehlermeldungen."""
+        errors = []
+        for path in paths:
+            try:
+                for entry in load_gsdml_file(path):
+                    self.gsdml_catalog[entry['family']] = entry
+                self.gsdml_loaded_paths.add(str(path))
+            except Exception as exc:
+                message = str(exc)
+                errors.append(message if Path(path).name in message else f'{Path(path).name}: {message}')
+        return errors
+
+    def _gsdml_masters(self) -> Dict[str, List[dict]]:
+        """Auswahltext 'Serie – Master' -> Submodule."""
+        result = {}
+        for family in sorted(self.gsdml_catalog):
+            for master, submodules in sorted(self.gsdml_catalog[family]['masters'].items()):
+                result[master if master == family else f'{family} – {master}'] = submodules
+        return result
+
+    @staticmethod
+    def _matching_submodules(submodules, in_bytes: int, out_bytes: int) -> List[dict]:
+        """Submodule, in die das Geraet passt; das kleinste steht vorn."""
+        return [x for x in submodules if x['input'] >= in_bytes and x['output'] >= out_bytes]
+
+    def show_pqi_master_table(self, devices: List[dict], on_close=None):
+        """Tabelle Geraet x IO-Link Master x Submodul (GSDML). Auswahl gilt fuer die Sitzung und hat Vorrang."""
+        de = self.current_ui_language == 'de'
+        if not devices:
+            _mb.showwarning(self.tr('msg_title_notice'), self.tr('msg_load_iodd_first'))
+            return
+        # gemerkte GSDML-Dateien einmal je Sitzung laden; fehlende/geaenderte Dateien stillschweigend auslassen
+        self._add_gsdml_files([f for f in self.comment_config.get('gsdml_files', [])
+                               if f not in self.gsdml_loaded_paths and Path(f).is_file()])
+        no_master = '– Einstellung verwenden –' if de else '– use setting –'
+        no_match = 'kein passendes Submodul' if de else 'no matching submodule'
+        dialog = tk.Toplevel(self.root)
+        dialog.title('PQI-Position: IO-Link Master und Submodul je Gerät' if de else 'PQI position: IO-Link master and submodule per device')
+        dialog.transient(self.root)
+        dialog.columnconfigure(0, weight=1)
+        dialog.rowconfigure(2, weight=1)
+        ttk.Label(dialog, style='Hint.TLabel', wraplength=980, justify='left',
+                  text=('GSDML der IO-Link Master importieren (XML oder ZIP), dann je Gerät Master und das im TIA Portal angelegte Submodul wählen. '
+                        'Angeboten werden nur Submodule mit PQI, in die das Gerät passt; vorgewählt ist das kleinste.' if de else
+                        'Import the GSDML of the IO-Link masters (XML or ZIP), then select the master and the submodule configured in TIA Portal '
+                        'per device. Only submodules with PQI that fit the device are offered; the smallest one is preselected.')).grid(
+            row=0, column=0, sticky='w', padx=12, pady=(12, 6))
+
+        toolbar = ttk.Frame(dialog)
+        toolbar.grid(row=1, column=0, sticky='ew', padx=12)
+        toolbar.columnconfigure(3, weight=1)
+        loaded_var, all_var = tk.StringVar(), tk.StringVar(value=no_master)
+        rows = []
+
+        def fill_submodules(row, keep=''):
+            submodules = self._gsdml_masters().get(row['master_var'].get())
+            if submodules is None:
+                row['options'] = {}
+                row['submodule_var'].set('')
+            else:
+                row['options'] = {x['name']: x for x in self._matching_submodules(submodules, row['in_bytes'], row['out_bytes'])}
+                names = list(row['options'])
+                row['submodule_var'].set(keep if keep in row['options'] else (names[0] if names else no_match))
+            row['submodule_box'].configure(values=list(row['options']), state='readonly' if row['options'] else 'disabled')
+            refresh_info(row)
+
+        def refresh_info(row):
+            option = row['options'].get(row['submodule_var'].get())
+            try:
+                byte_no = option['pqi_byte'] if option else self._pqi_byte_from_settings(row['in_bytes'])
+            except ValueError as exc:
+                row['info_var'].set(str(exc))
+                return
+            if not option and row['master_var'].get() != no_master:
+                row['info_var'].set('–')
+                return
+            empty = byte_no - row['in_bytes']
+            row['info_var'].set(f'Byte {byte_no}' + ((f' ({empty} leer)' if de else f' ({empty} empty)') if empty else ''))
+
+        def refresh_masters():
+            labels = [no_master] + list(self._gsdml_masters())
+            all_box.configure(values=labels)
+            for row in rows:
+                row['master_box'].configure(values=labels)
+                fill_submodules(row, row['submodule_var'].get())
+            loaded_var.set((('Geladen: ' if de else 'Loaded: ') + ', '.join(sorted(self.gsdml_catalog))) if self.gsdml_catalog else
+                           ('Noch keine GSDML geladen.' if de else 'No GSDML loaded yet.'))
+
+        def import_gsdml():
+            paths = filedialog.askopenfilenames(
+                parent=self.root, title='GSDML der IO-Link Master auswählen' if de else 'Select GSDML of the IO-Link masters',
+                filetypes=[('GSDML XML / ZIP', '*.xml *.zip'), ('All files', '*.*')], initialdir=self.downloads_path)
+            if not paths:
+                return
+            errors = self._add_gsdml_files(paths)
+            loaded = [str(x) for x in paths if str(x) in self.gsdml_loaded_paths]
+            if loaded:
+                known = [f for f in self.comment_config.get('gsdml_files', []) if f not in loaded]
+                self.comment_config['gsdml_files'] = known + loaded
+                self._write_comment_config()
+            refresh_masters()
+            if errors:
+                _mb.showerror(self.tr('msg_title_error'), '\n'.join(errors))
+
+        def set_all(_event=None):
+            for row in rows:
+                row['master_var'].set(all_var.get())
+                fill_submodules(row)
+
+        import_button = ttk.Button(toolbar, text='GSDML importieren …' if de else 'Import GSDML …', command=import_gsdml,
+                                   style='AccentOutline.TButton')
+        import_button.grid(row=0, column=0, sticky='w')
+        ttk.Label(toolbar, text='Master für alle Geräte:' if de else 'Master for all devices:').grid(row=0, column=1, padx=(20, 6))
+        all_box = ttk.Combobox(toolbar, textvariable=all_var, state='readonly', width=28)
+        all_box.grid(row=0, column=2, sticky='w')
+        all_box.bind('<<ComboboxSelected>>', set_all)
+        ttk.Label(toolbar, textvariable=loaded_var, style='Dim.TLabel').grid(row=0, column=3, sticky='w', padx=(20, 0))
+
+        holder = ttk.Frame(dialog)
+        holder.grid(row=2, column=0, sticky='nsew', padx=12, pady=8)
+        holder.rowconfigure(0, weight=1)
+        holder.columnconfigure(0, weight=1)
+        canvas = tk.Canvas(holder, background=IFM['bg'], highlightthickness=0)
+        scrollbar = ttk.Scrollbar(holder, orient='vertical', command=canvas.yview)
+        table = ttk.Frame(canvas)
+        table.bind('<Configure>', lambda _e: canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.create_window((0, 0), window=table, anchor='nw')
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.grid(row=0, column=0, sticky='nsew')
+        scrollbar.grid(row=0, column=1, sticky='ns')
+        headers = (('Hersteller', 'Produkt', 'IN Byte', 'OUT Byte', 'Serie – IO-Link Master', 'Submodul (TIA Portal)', 'PQI-Position') if de else
+                   ('Vendor', 'Product', 'IN bytes', 'OUT bytes', 'Series – IO-Link master', 'Submodule (TIA Portal)', 'PQI position'))
+        for col, text in enumerate(headers):
+            ttk.Label(table, text=text, style='Dim.TLabel').grid(row=0, column=col, sticky='w', padx=6)
+        for line, device in enumerate(devices, start=1):
+            in_bytes, out_bytes = (int(device.get('in_bits') or 0) + 7) // 8, (int(device.get('out_bits') or 0) + 7) // 8
+            for col, (value, width) in enumerate(((device.get('vendor', '–'), 20), (device.get('product', '–'), 34), (in_bytes, 7), (out_bytes, 8))):
+                ttk.Label(table, text=str(value)[:width], width=width).grid(row=line, column=col, sticky='w', padx=6, pady=2)
+            if not in_bytes:
+                ttk.Label(table, text='keine Eingangsdaten, kein PQI im UDT' if de else 'no input data, no PQI in the UDT',
+                          style='Dim.TLabel').grid(row=line, column=4, columnspan=3, sticky='w', padx=6)
+                continue
+            key = self._device_key(device.get('main'))
+            saved = self.pqi_submodule_choice.get(key, {})
+            row = {'key': key, 'product': device.get('product', ''), 'in_bytes': in_bytes, 'out_bytes': out_bytes, 'options': {},
+                   'master_var': tk.StringVar(value=saved.get('master', no_master)),
+                   'submodule_var': tk.StringVar(value=saved.get('submodule', '')), 'info_var': tk.StringVar()}
+            row['master_box'] = ttk.Combobox(table, textvariable=row['master_var'], state='readonly', width=26)
+            row['master_box'].grid(row=line, column=4, sticky='w', padx=6, pady=2)
+            row['master_box'].bind('<<ComboboxSelected>>', lambda _e, r=row: fill_submodules(r))
+            row['submodule_box'] = ttk.Combobox(table, textvariable=row['submodule_var'], state='readonly', width=32)
+            row['submodule_box'].grid(row=line, column=5, sticky='w', padx=6, pady=2)
+            row['submodule_box'].bind('<<ComboboxSelected>>', lambda _e, r=row: refresh_info(r))
+            ttk.Label(table, textvariable=row['info_var'], width=20).grid(row=line, column=6, sticky='w', padx=6)
+            rows.append(row)
+        refresh_masters()
+
+        ttk.Label(dialog, text=self._pqi_check_hint(), style='Warn.TLabel', wraplength=980, justify='left').grid(
+            row=3, column=0, sticky='w', padx=12, pady=(0, 8))
+
+        def close():
+            dialog.destroy()
+            if on_close:
+                on_close()
+
+        def apply():
+            missing = [r['product'] for r in rows if r['master_var'].get() != no_master and r['submodule_var'].get() not in r['options']]
+            if missing:
+                _mb.showerror(self.tr('msg_title_error'),
+                              ('Kein passendes Submodul gewählt für:\n' if de else 'No matching submodule selected for:\n') + '\n'.join(missing))
+                return
+            for r in rows:
+                option = r['options'].get(r['submodule_var'].get())
+                if option:
+                    self.pqi_submodule_choice[r['key']] = {'master': r['master_var'].get(), 'submodule': option['name'],
+                                                           'pqi_byte': option['pqi_byte']}
+                else:
+                    self.pqi_submodule_choice.pop(r['key'], None)
+            close()
+
+        footer = ttk.Frame(dialog)
+        footer.grid(row=4, column=0, sticky='e', padx=12, pady=(0, 12))
+        ttk.Button(footer, text='Abbrechen' if de else 'Cancel', command=close).grid(row=0, column=0, padx=(0, 6))
+        ttk.Button(footer, text='Übernehmen' if de else 'Apply', command=apply, style='Accent.TButton').grid(row=0, column=1)
+        dialog.protocol('WM_DELETE_WINDOW', close)
+        screen_w, screen_h = int(dialog.winfo_screenwidth()), int(dialog.winfo_screenheight())
+        self._center_window(dialog, min(screen_w - 80, 1180), min(screen_h - 80, 290 + 32 * min(len(devices), 14)))
+        dialog.grab_set()
+
     # ------------------------------------------------------------ Namen
     def _vendor_short_name(self, value: str = '') -> str:
         value = (value or self.device_info.get('vendor_name_raw') or self.device_info.get('vendor') or '').strip()
@@ -2430,7 +2981,7 @@ class BitLayoutApp:
         return re.sub(r'[^A-Za-z0-9_]', '', str(value if value is not None else '_'))[:3]
 
     def _build_export_basename(self, layout, with_pqi: bool) -> str:
-        """<Praefix>[Hersteller]<Sep1>[Sensor]PdIn|PdOut[_PQI]<Sep2>[Sprache].
+        """<Praefix>[Hersteller]<Sep1>[Sensor]PdIn|PdOut[_<n>I+PQI]<Sep2>[Sprache].
         Sep1 (Hersteller|Sensor) und Sep2 (Sensor|Sprache) sind getrennt einstellbar, Standard jeweils _."""
         sep_vendor = self._clean_name_separator(self.filename_separator_var.get())
         sep_lang = self._clean_name_separator(self.filename_separator_lang_var.get())
@@ -2442,11 +2993,13 @@ class BitLayoutApp:
         if self.filename_sensor_var.get():
             name += self._name_component_preserve_codes(self.device_info.get('device_name', 'Device'))
         name += 'PdIn' if layout.direction == 'IN' else 'PdOut'
-        if with_pqi and layout.direction == 'IN':
-            name += '_PQI'
+        language = ''
         if self.filename_language_var.get() and self.current_language_code:
-            name += sep_lang + self.current_language_code
-        return self._sanitize_identifier(name)
+            language = sep_lang + self.current_language_code
+        if with_pqi and layout.direction == 'IN':
+            # V3.5: Eingangslaenge des Submoduls + PQI wie in den Submodul-Namen im TIA Portal, z. B. _24I+PQI
+            return f"{self._sanitize_identifier(name)}_{self._pqi_byte_no(layout)}I+PQI{re.sub(r'[^A-Za-z0-9]', '_', language)}"
+        return self._sanitize_identifier(name + language)
 
     # ------------------------------------------------------------ Mehrbit-Felder
     def _affected_multibit_bytes(self, layout) -> set:
@@ -2522,9 +3075,12 @@ class BitLayoutApp:
                 revision = (profile_rev.text or '').strip() if profile_rev is not None else ''
             vendor = info.get('vendor_name_raw') or info.get('vendor') or ''
             product = info.get('product_name') if info.get('product_name') not in ('', 'N/A') else info.get('device_name', '')
-            return {'vendor': vendor or '–', 'product': product or Path(main_file).stem, 'revision': revision.lstrip('Vv') or '–'}
+            bits = {tag: max([int(e.get('bitLength') or 0) for e in root.findall(f'.//iodd:{tag}', self.iodd_ns)] or [0])
+                    for tag in ('ProcessDataIn', 'ProcessDataOut')}
+            return {'vendor': vendor or '–', 'product': product or Path(main_file).stem, 'revision': revision.lstrip('Vv') or '–',
+                    'in_bits': bits['ProcessDataIn'], 'out_bits': bits['ProcessDataOut']}
         except Exception:
-            return {'vendor': '–', 'product': Path(main_file).stem, 'revision': '–'}
+            return {'vendor': '–', 'product': Path(main_file).stem, 'revision': '–', 'in_bits': 0, 'out_bits': 0}
         finally:
             self.iodd_ns, self.translation_map, self.use_embedded_language_texts = saved
 
@@ -2543,7 +3099,7 @@ class BitLayoutApp:
                                 'Sprach-Schaltflächen schalten die ganze Spalte um. ZIP-Name als Tooltip. Einstellungen unten gelten für alle.'
                                 if de else f'{len(packages)} IODD(s) detected. EN = main XML, other languages via file suffix (e.g. -de.xml). '
                                 'Language buttons toggle the whole column. ZIP name as tooltip. Settings below apply to all.'),
-                  style='Hint.TLabel').grid(row=0, column=0, sticky='w', padx=12, pady=(12, 6))
+                  style='Hint.TLabel', wraplength=960, justify='left').grid(row=0, column=0, sticky='w', padx=12, pady=(12, 6))
 
         toolbar = ttk.Frame(dialog)
         toolbar.grid(row=1, column=0, sticky='w', padx=12)
@@ -2623,7 +3179,7 @@ class BitLayoutApp:
         settings_holder = ttk.Frame(dialog)
         settings_holder.grid(row=3, column=0, sticky='ew', padx=12, pady=(0, 8))
         settings_holder.columnconfigure(0, weight=1)
-        settings_panel, settings_cleanup = self._build_export_settings_panel(settings_holder, wraplength=820)
+        settings_panel, settings_cleanup = self._build_export_settings_panel(settings_holder, wraplength=820, devices=packages)
         settings_panel.grid(row=0, column=0, sticky='ew')
 
         footer = ttk.Frame(dialog)
@@ -2668,9 +3224,9 @@ class BitLayoutApp:
         lang_px = 44 * len(all_codes)
         toolbar_px = 62 * min(len(all_codes), per_row) + 190
         screen_w, screen_h = int(dialog.winfo_screenwidth()), int(dialog.winfo_screenheight())
-        width = min(screen_w - 80, max(900, text_px + lang_px + 40, toolbar_px))
+        width = min(screen_w - 80, max(1000, text_px + lang_px + 40, toolbar_px))
         table_px = min(30 * len(packages), 30 * 12)  # max. 12 Zeilen sichtbar, Rest scrollt
-        height = min(screen_h - 80, 640 + table_px + 34 * extra_row)
+        height = min(screen_h - 80, 760 + table_px + 34 * extra_row)
         self._center_window(dialog, width, height)
         dialog.grab_set()
         self.root.wait_window(dialog)
@@ -2713,7 +3269,7 @@ class BitLayoutApp:
         action, choices = self._select_bulk_languages(packages)
         if not choices:
             return
-        results, created = [], []
+        results, created, pqi_infos = [], [], []
         used_names = set()
         with_s7 = action == 's7'
         for pkg, code in choices:
@@ -2728,6 +3284,7 @@ class BitLayoutApp:
                 else:
                     entry['files'] = self._export_udt_files(used_file_names=used_names)
                 created.extend(entry['files'])
+                pqi_infos.append(self._pqi_export_info())
             except Exception as exc:
                 entry['error'] = str(exc)
                 errors.append(f'{entry["product"]} [{code}]: {exc}')
@@ -2746,7 +3303,7 @@ class BitLayoutApp:
         if errors:
             text += '\n\n' + ('Fehler:' if self.current_ui_language == 'de' else 'Errors:') + '\n' + '\n'.join(errors)
         self.status_var.set(summary.rstrip(':') + (f' – {len(errors)} Fehler' if errors else ''))
-        _mb.showinfo('Bulk-Export', text)
+        _mb.showinfo('Bulk-Export', text + self._pqi_message(pqi_infos))
 
     def _show_bulk_result(self, results: list):
         """Nach einem Bulk-Export: Geraeteinfo zeigt alle verarbeiteten IODDs; Detail-Tabs werden geleert,
@@ -2792,6 +3349,8 @@ class BitLayoutApp:
         for layout in (self.layout_in, self.layout_out):
             if layout is not None:
                 self._validate_export_layout(layout)
+        if self.layout_in is not None and True in self._pqi_variants():
+            self._pqi_byte_no(self.layout_in)      # passt das Submodul? Vor dem ersten Schreiben pruefen
         previous = self.with_pqi_var.get()
         try:
             for layout in (self.layout_in, self.layout_out):
@@ -2828,6 +3387,7 @@ class BitLayoutApp:
             ['PQI format', self.pqi_format_var.get()],
             ['Multi-bit mode', self.multibit_byte_mode_var.get()],
             ['Naming style', self.naming_style_var.get()],
+            ['PQI byte', self._pqi_byte_no(self.layout_in) if self.layout_in and self.pqi_export_mode_var.get() != 'without' else ''],
         ]
         sheets['Übersicht'] = (['Eigenschaft', 'Wert'], overview)
         field_header = ['Name', 'Subindex', 'BitOffset raw', 'BitLength', 'Byte raw', 'Logical start', 'DataType',
@@ -2978,7 +3538,7 @@ class BitLayoutApp:
     def _s7_symbol_entries(self, mnemonic: str = 'de', prefix: str = '') -> List[dict]:
         """Eintraege der Symboltabelle fuer SIMATIC Manager V5.x mit relativer Position im Prozessabbild.
         Position = UDT-Position (Freeze 2.2), Symbole treffen also dasselbe Byte/Bit wie der UDT.
-        Luecken (NotUsed) bekommen kein Symbol. PQI folgt wie im UDT direkt nach dem letzten PD-IN-Byte."""
+        Luecken (NotUsed) bekommen kein Symbol. PQI-Byte wie im UDT: _pqi_byte_no."""
         entries, used = [], set()
         de = self._export_lang() == 'de'
 
@@ -3021,7 +3581,7 @@ class BitLayoutApp:
                 source = None if entry.get('force_type') else entry
                 _add(layout.direction, entry['name'], s7_type, size, bit_offset // 8, bit_offset % 8, comment, source)
             if layout.direction == 'IN' and self.pqi_export_mode_var.get() != 'without':
-                pqi_byte = (layout.total_bits + 7) // 8
+                pqi_byte = self._pqi_byte_no(layout)
                 if self.pqi_format_var.get() == 'byte':
                     name = self._format_udt_field_name('PQI', 'UIntegerT', 8, add_prefix=True)
                     comment = ('Port Qualifier Information; Bit 7=PQ, 6=DevErr, 5=DevCom, 4=PortActive, 3=SubstDev, 2=NewPar'
@@ -3155,6 +3715,10 @@ class BitLayoutApp:
              'Mnemonik der Adressen muss zur Einstellung im SIMATIC Manager passen (Extras > Einstellungen > Sprache).' if de else
              'Address mnemonics must match the SIMATIC Manager setting (Options > Customize > Language).'],
         ]
+        pqi_info = self._pqi_export_info()
+        if pqi_info:
+            info_rows.append(['PQI', pqi_info])
+            info_rows.append(['', self._pqi_check_hint()])
         for row in info_rows:
             info.append(row)
         info.column_dimensions['A'].width = 14
@@ -3243,7 +3807,8 @@ class BitLayoutApp:
                 note = ('\n\nFür die Excel-Datei wird openpyxl benötigt (py -m pip install openpyxl).' if de else
                         '\n\nThe Excel file requires openpyxl (py -m pip install openpyxl).')
             _mb.showinfo(self.tr('msg_title_export'),
-                         ('Dateien erzeugt:\n' if de else 'Files created:\n') + '\n'.join(created) + note)
+                         ('Dateien erzeugt:\n' if de else 'Files created:\n') + '\n'.join(created) + note
+                         + self._pqi_message([self._pqi_export_info()]))
 
         buttons = ttk.Frame(frame)
         buttons.grid(row=row, column=0, columnspan=2, sticky='e', pady=(12, 0))
@@ -4060,7 +4625,8 @@ class BitLayoutApp:
             created = self._export_udt_files()
             self.status_var.set((f'UDT exportiert: {len(created)} Dateien' if self.current_ui_language == 'de'
                                  else f'UDT exported: {len(created)} files'))
-            _mb.showinfo(self.tr('msg_title_export'), self.tr('msg_udt_export_done').format(files='\n'.join(created)))
+            _mb.showinfo(self.tr('msg_title_export'), self.tr('msg_udt_export_done').format(files='\n'.join(created))
+                         + self._pqi_message([self._pqi_export_info()]))
         except Exception as exc:
             _mb.showerror(self.tr('msg_title_error'), self.tr('msg_udt_export_failed').format(error=exc))
 
@@ -4246,6 +4812,30 @@ class BitLayoutApp:
                 raise ValueError(f'Ueberlappende Prozessdaten / Overlapping process data: {item.name}')
             occupied.update(positions)
 
+    def _append_pqi_padding(self, lines, used_names, start_byte: int, pqi_byte: int):
+        """Leere Bytes zwischen Geraetedaten und PQI. Im S7-Standardlayout beginnt ein ARRAY auf einem geraden Byte und
+        belegt eine gerade Byteanzahl; daher ungerade Anfangs-/Endbytes als einzelnes BYTE, dazwischen ARRAY OF BYTE."""
+        if pqi_byte <= start_byte:
+            return
+        lines.append(f' // Submodul mit {pqi_byte} Byte Eingangsdaten: leere Bytes {start_byte}..{pqi_byte - 1}. PQI-Position im TIA Portal pruefen.'
+                     if self._export_lang() == 'de' else
+                     f' // Submodule with {pqi_byte} input bytes: empty bytes {start_byte}..{pqi_byte - 1}. Verify the PQI position in TIA Portal.')
+
+        def add(raw_name, type_text):
+            name = self._ensure_unique_identifier(self._format_udt_field_name(raw_name, add_prefix=False), used_names)
+            lines.append(f'  {name}{self._build_udt_attributes()} : {type_text};')
+
+        current = start_byte
+        if current % 2:
+            add(f'NotUsedByte{current}', 'BYTE')
+            current += 1
+        pairs = (pqi_byte - current) // 2 * 2
+        if pairs:
+            add(f'NotUsedByte{current}To{current + pairs - 1}', f'ARRAY[0..{pairs - 1}] OF BYTE')
+            current += pairs
+        if current < pqi_byte:
+            add(f'NotUsedByte{current}', 'BYTE')
+
     def _append_pqi_fields(self, lines, used_names, byte_no):
         # Image mapping: declaration order is bit 0 -> bit 7, not 7 -> 0.
         # PQI is master/port metadata, never a sensor ProcessDataOut field.
@@ -4358,7 +4948,9 @@ class BitLayoutApp:
                 name = self._make_not_used_bit_name(current_bit, used_names)
                 lines.append(f'  {name}{self._build_udt_attributes()} : BOOL;')
                 current_bit += 1
-            self._append_pqi_fields(lines, used_names, current_bit // 8)
+            pqi_byte = self._pqi_byte_no(layout)
+            self._append_pqi_padding(lines, used_names, current_bit // 8, pqi_byte)
+            self._append_pqi_fields(lines, used_names, pqi_byte)
 
         lines.append(' END_STRUCT;')
         lines.append('END_TYPE')
