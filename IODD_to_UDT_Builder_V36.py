@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IODD to UDT Builder V3.5  (Datei: IODD_to_UDT_Builder_V35.py)
+"""IODD to UDT Builder V3.6  (Datei: IODD_to_UDT_Builder_V36.py)
 
 =====================================================================================
 KI_ARCHITECTURE – Beschreibung fuer KI-Assistenten, die dieses Tool weiterentwickeln
@@ -22,7 +22,8 @@ ARCHITEKTUR (oben nach unten in dieser Datei)
                           Sprachwechsel und in _center_window (Popups); neue Widgets brauchen keinen eigenen Stil.
   _ParentedMessageBox _mb Wrapper um tkinter.messagebox, setzt parent=root -> Meldungen mittig.
   _ToolTip                Minimaler Tooltip.
-  UnitMapper              IODD-unitCode -> Einheitentext.
+  UnitMapper              IODD-unitCode -> Einheitentext. Tabelle nach IODD-StandardUnitDefinitions1.1.xml (V3.6),
+                          Codes nur gegen diese offizielle Liste aendern.
   DataTypeMapper          IODD-Datentyp + Bitlaenge -> S7-Typ.
   parse_gsdml / load_gsdml_file (V3.5)  GSDML (XML/ZIP) -> Master + IO-Link-Submodule mit PQI-Byteposition.
   FieldInfo               Ein ProcessData-Feld inkl. raw/logical/mirrored-Bitpositionen, gradient, offset.
@@ -59,7 +60,7 @@ GUI-AUFBAU (V2.9)
   werden in _refresh_comment_builder_ui neu aufgebaut.
 
 ARCHITECTURE FREEZE (ab V3.0)
-  ARCHITECTURE_FREEZE_V35.md im selben Ordner ist VERBINDLICH. Eingefrorene Vertraege (UDT-Format,
+  ARCHITECTURE_FREEZE_V36.md im selben Ordner ist VERBINDLICH. Eingefrorene Vertraege (UDT-Format,
   Bitkoordinaten, Fachregeln, Dateinamen, Konfigurationsschluessel, Ladepfade, GUI-Grundstruktur,
   UI-Regeln, Laufzeitverhalten, Abhaengigkeiten) nur nach ausdruecklicher Freigabe des Nutzers aendern.
   Immer von der zuletzt freigegebenen Version ausgehen, nie von aelteren Staenden.
@@ -116,7 +117,7 @@ GRENZEN
 """
 import csv
 
-# Doku im selben Ordner: ARCHITECTURE_FREEZE_V35.md (verbindlich), KI_ARCHITECTURE_V35.md, CODE_REVIEW_V35.md.
+# Doku im selben Ordner: ARCHITECTURE_FREEZE_V36.md (verbindlich), KI_ARCHITECTURE_V36.md, CODE_REVIEW_V36.md.
 import json
 import unicodedata
 import os
@@ -361,7 +362,7 @@ class _ToolTip:
 
 
 APP_NAME = 'IODD to UDT Builder'
-APP_VERSION = '3.5'
+APP_VERSION = '3.6'
 
 IODD_NS = {'iodd': 'http://www.io-link.com/IODD/2010/10'}
 SUPPORTED_IODD_NAMESPACES = (
@@ -1225,7 +1226,7 @@ class BitLayoutApp:
     def _build_tool_info_text(self) -> str:
         return (
             f'{APP_NAME} V{APP_VERSION}\n'
-            'Basis / Base: 2026-04-14; Revision V3.5: 2026-12-18\n\n'
+            'Basis / Base: 2026-04-14; Revision V3.6: 2026-12-23\n\n'
             'Deutsch:\n'
             f'{APP_NAME} unterstützt beim Einlesen und Analysieren von IODD-Dateien sowie beim Aufbereiten von Prozessdaten für SPS-nahe Weiterverarbeitung. '
             'Das Tool zeigt ProcessData IN/OUT, Bitbelegungen, Kollisionen und Geräteinformationen an und kann daraus CSV- und UDT-Dateien erzeugen.\n\n'

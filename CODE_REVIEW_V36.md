@@ -1,4 +1,13 @@
-# CODE_REVIEW: IODD to UDT Builder V3.5
+# CODE_REVIEW: IODD to UDT Builder V3.6
+
+## V3.6 – umgesetzt (23.12.2026)
+1. **Fehler behoben: Einheitentabelle.** `UnitMapper.UNIT_MAP` ist jetzt nach der offiziellen `IODD-StandardUnitDefinitions1.1.xml` (V1.1.9) aufgebaut, 688 Codes. In V3.5 waren 219 Einheiten falsch (ab Code 1419 fast alle verschoben), 52 fehlten, 33 Codes gab es offiziell nicht. Beispiele: 1552 = µS/cm, 1634 = hl/min, 1635 = hl/h.
+2. **Auswirkung:** Bei diesen Codes ändern sich die Einheitentexte in UDT-Kommentaren, CSV, Excel und STEP 7 Symbolen. Datentypen, Bitlage, Feld-, Typ- und Dateinamen sowie die Konfiguration sind unverändert.
+3. **Nicht vergebene Codes** erscheinen weiterhin als `Unit_<Code>`.
+4. Neue Tests: `test_unit_codes_match_official_list`, `test_unassigned_unit_codes_stay_visible`. **96 Kerntests + 41 GUI-Tests bestanden.**
+5. V3.5 und V3.6 an 3 echten IODDs (0004A6, 000667, 0007A3) in allen Sprachen verglichen: 39 UDTs identisch, diese Geräte nutzen in den Prozessdaten keinen der korrigierten Codes. EXE unter Windows gestartet, Fenster erscheint.
+
+**Nicht geprüft:** Import der V3.6-Ausgabe im TIA Portal. Die offenen Punkte zu V3.5 (PQI-Byte am realen Master, `+` im Typnamen) gelten weiter.
 
 ## V3.5 – umgesetzt (18.12.2026)
 1. **Fehler behoben: Lage des PQI-Bytes.** PQI ist das letzte Eingangsbyte des im TIA Portal angelegten Submoduls. Bis V3.4 stand es immer direkt hinter den Gerätedaten; bei größerem Submodul (z. B. VVB001: 20 Byte Daten, 24-Byte-Submodul) lasen UDT und STEP 7 Symbole das falsche Byte. Einzige Quelle ist jetzt `_pqi_byte_no`.

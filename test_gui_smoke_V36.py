@@ -49,7 +49,7 @@ fd.askopenfilenames = MagicMock(return_value=())
 tk.ttk, tk.filedialog, tk.messagebox = ttk, fd, mb
 sys.modules.update({'tkinter': tk, 'tkinter.ttk': ttk, 'tkinter.filedialog': fd, 'tkinter.messagebox': mb})
 
-path = Path(__file__).with_name('IODD_to_UDT_Builder_V35.py')
+path = Path(__file__).with_name('IODD_to_UDT_Builder_V36.py')
 spec = importlib.util.spec_from_file_location('gui_builder', path); m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 

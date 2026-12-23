@@ -20,26 +20,26 @@ Tkinter-Werkzeug für Windows: liest eine IO-Link-IODD (XML oder ZIP, auch mehre
 Voraussetzung: Python 3.9+ (nur Standardbibliothek). Für den Excel-Export optional `openpyxl`.
 
 ```powershell
-py IODD_to_UDT_Builder_V35.py
+py IODD_to_UDT_Builder_V36.py
 ```
 
 ```powershell
 py -m pip install openpyxl
 ```
 
-Eine fertige Windows-EXE (ohne Python-Installation lauffähig, openpyxl enthalten) gibt es unter [Releases](../../releases/latest) – aktuell [IODD_to_UDT_Builder_V35.exe](../../releases/download/v3.5/IODD_to_UDT_Builder_V35.exe).
+Eine fertige Windows-EXE (ohne Python-Installation lauffähig, openpyxl enthalten) gibt es unter [Releases](../../releases/latest) – aktuell [IODD_to_UDT_Builder_V36.exe](../../releases/download/v3.6/IODD_to_UDT_Builder_V36.exe).
 
 ## Tests
 ```powershell
-py test_IODD_to_UDT_Builder_V35.py
+py test_IODD_to_UDT_Builder_V36.py
 ```
 
 ```powershell
-py test_gui_smoke_V35.py
+py test_gui_smoke_V36.py
 ```
 
 ## Weiterentwicklung
-Vor jeder Änderung `ARCHITECTURE_FREEZE_V35.md` lesen – dort sind die eingefrorenen Verträge (UDT-Format, Bitkoordinaten, Fachregeln, Dateinamen, Konfiguration) festgelegt. Ergänzend: `KI_ARCHITECTURE_V35.md`, `CODE_REVIEW_V35.md`.
+Vor jeder Änderung `ARCHITECTURE_FREEZE_V36.md` lesen – dort sind die eingefrorenen Verträge (UDT-Format, Bitkoordinaten, Fachregeln, Dateinamen, Konfiguration) festgelegt. Ergänzend: `KI_ARCHITECTURE_V36.md`, `CODE_REVIEW_V36.md`.
 
 ## Grenzen
 Kein TIA-Compiler- oder Hardwaretest. Mehrere ProcessData-Varianten, skalare ProcessData und verschachtelte RecordItems werden bewusst mit Fehler abgelehnt.

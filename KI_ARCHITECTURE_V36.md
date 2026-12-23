@@ -1,6 +1,6 @@
-# KI_ARCHITECTURE: IODD to UDT Builder V3.5
+# KI_ARCHITECTURE: IODD to UDT Builder V3.6
 
-Revision 18.12.2026. **Verbindlich ist `ARCHITECTURE_FREEZE_V35.md`.** Die vollständige technische Beschreibung steht im Modulkopf von `IODD_to_UDT_Builder_V35.py`. Diese Datei fasst die Entwicklung zusammen.
+Revision 23.12.2026. **Verbindlich ist `ARCHITECTURE_FREEZE_V36.md`.** Die vollständige technische Beschreibung steht im Modulkopf von `IODD_to_UDT_Builder_V36.py`. Diese Datei fasst die Entwicklung zusammen.
 
 ## Zweck
 Tkinter-Werkzeug (Windows, Python 3.9+): IODD als XML oder ein bzw. mehrere ZIPs laden, ProcessData IN/OUT analysieren, TIA-UDTs (`.udt`, S7-1500), CSV und Excel-Analysen exportieren.
@@ -9,6 +9,7 @@ Tkinter-Werkzeug (Windows, Python 3.9+): IODD als XML oder ein bzw. mehrere ZIPs
 | Baustein | Aufgabe |
 |---|---|
 | `IFM`, `apply_ifm_theme` | Palette und Styles: moneo Design (V3.5); `TButton` blau, `Accent.TButton` (Hauptaktion), `AccentOutline.TButton` (wichtige Nebenaktion) |
+| `UnitMapper` | IODD-unitCode → Einheit, Tabelle nach `IODD-StandardUnitDefinitions1.1.xml` (V3.6) |
 | `_mb` | Meldungen immer mittig über dem Hauptfenster |
 | `_center_window` | Zentriert jedes Popup |
 | `_export_lang()` | Sprache aller generierten UDT-Texte inkl. PQI: `de` nur bei deutscher Exportsprache, sonst `en` |
@@ -37,3 +38,4 @@ Tkinter-Werkzeug (Windows, Python 3.9+): IODD als XML oder ein bzw. mehrere ZIPs
 | V3.3 | Review-Fixes vor GitHub, Haftungsausschluss mit Buttons „Gelesen und verstanden“ und „Beenden / Quit“ |
 | V3.4 | Export „STEP 7 Symbole“: Symboltabelle für SIMATIC Manager V5.7 als Excel (kopieren/einfügen) und SDF (Import) |
 | V3.5 | PQI-Position nach Submodul-Eingangslänge (auto/direkt/fest), Auffüllen leerer Bytes, GSDML-Import mit Master-/Submodul-Tabelle, Prüfhinweis, Oberfläche im moneo Design |
+| V3.6 | Einheitentabelle nach offizieller IODD-Einheitenliste korrigiert (688 Codes) |

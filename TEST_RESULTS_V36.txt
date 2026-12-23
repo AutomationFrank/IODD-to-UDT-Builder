@@ -1,4 +1,4 @@
-Testlauf 18.12.2026 10:16 – Python 3.11.9 (GUI-Tests in 4 parallelen Teilen)
+Testlauf 23.12.2026 16:44 – Python 3.11.9 (GUI-Tests in 4 parallelen Teilen)
 
 == Kern-Tests ==
 test_app_name_without_underscores (__main__.Core.test_app_name_without_underscores) ... ok
@@ -94,14 +94,16 @@ test_single_xml_stays_english (__main__.Core.test_single_xml_stays_english) ... 
 test_syntax (__main__.Core.test_syntax) ... ok
 test_trailing_reserve_attributes (__main__.Core.test_trailing_reserve_attributes) ... ok
 test_two_xml_uses_translation (__main__.Core.test_two_xml_uses_translation) ... ok
+test_unassigned_unit_codes_stay_visible (__main__.Core.test_unassigned_unit_codes_stay_visible) ... ok
+test_unit_codes_match_official_list (__main__.Core.test_unit_codes_match_official_list) ... ok
 test_zip_traversal_rejected (__main__.Core.test_zip_traversal_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 94 tests in 0.981s
+Ran 96 tests in 1.041s
 
 OK
 
-== GUI-Smoke-Tests ==
+== GUI-Tests Teil 1 ==
 test_build_and_language_switch (__main__.GuiSmoke.test_build_and_language_switch) ... ok
 test_info_button_separate_from_language_frame (__main__.GuiSmoke.test_info_button_separate_from_language_frame) ... ok
 test_disclaimer_in_startup_and_info (__main__.GuiSmoke.test_disclaimer_in_startup_and_info) ... ok
@@ -115,10 +117,11 @@ test_master_table_rejects_device_without_match (__main__.GuiSmoke.test_master_ta
 test_card_styles_only_inside_groups_and_title_text (__main__.GuiSmoke.test_card_styles_only_inside_groups_and_title_text) ... ok
 
 ----------------------------------------------------------------------
-Ran 11 tests in 8.085s
+Ran 11 tests in 8.101s
 
 OK
 
+== GUI-Tests Teil 2 ==
 test_layout_preview_below_separator_fields (__main__.GuiSmoke.test_layout_preview_below_separator_fields) ... ok
 test_messageboxes_get_main_window_as_parent (__main__.GuiSmoke.test_messageboxes_get_main_window_as_parent) ... ok
 test_disclaimer_has_ack_and_quit_buttons (__main__.GuiSmoke.test_disclaimer_has_ack_and_quit_buttons) ... ok
@@ -131,10 +134,11 @@ test_s7_without_iodd_only_warns (__main__.GuiSmoke.test_s7_without_iodd_only_war
 test_master_table_without_device_warns (__main__.GuiSmoke.test_master_table_without_device_warns) ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 7.336s
+Ran 10 tests in 7.332s
 
 OK
 
+== GUI-Tests Teil 3 ==
 test_three_separate_groups (__main__.GuiSmoke.test_three_separate_groups) ... ok
 test_popup_tool_info_centered (__main__.GuiSmoke.test_popup_tool_info_centered) ... ok
 test_disclaimer_ack_button_closes_only_dialog (__main__.GuiSmoke.test_disclaimer_ack_button_closes_only_dialog) ... ok
@@ -147,10 +151,11 @@ test_s7_button_in_bulk_popup (__main__.GuiSmoke.test_s7_button_in_bulk_popup) ..
 test_gsdml_import_is_remembered_without_saving_open_settings (__main__.GuiSmoke.test_gsdml_import_is_remembered_without_saving_open_settings) ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 7.399s
+Ran 10 tests in 7.295s
 
 OK
 
+== GUI-Tests Teil 4 ==
 test_export_survives_comment_rebuild (__main__.GuiSmoke.test_export_survives_comment_rebuild) ... ok
 test_popup_startup_notice_centered (__main__.GuiSmoke.test_popup_startup_notice_centered) ... ok
 test_disclaimer_quit_button_closes_tool (__main__.GuiSmoke.test_disclaimer_quit_button_closes_tool) ... ok
@@ -163,6 +168,6 @@ test_master_table_select_apply_and_reopen (__main__.GuiSmoke.test_master_table_s
 test_pqi_position_panel_and_cancel_restores (__main__.GuiSmoke.test_pqi_position_panel_and_cancel_restores) ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 7.562s
+Ran 10 tests in 7.414s
 
 OK
