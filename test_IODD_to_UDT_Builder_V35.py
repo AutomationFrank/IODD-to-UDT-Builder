@@ -99,6 +99,18 @@ def bulk_app(folder):
 class Core(unittest.TestCase):
     def test_syntax(self): compile(path.read_text(encoding='utf-8'), str(path), 'exec')
 
+    # ---- Einheiten (IODD-StandardUnitDefinitions1.1)
+    def test_unit_codes_match_official_list(self):
+        expected = {'1001': '°C', '1006': "'", '1302': 'mS/cm', '1349': 'm³/h', '1352': 'L/min', '1417': '1/J·m³',
+                    '1419': 'm³/C', '1422': 'pH', '1423': 'ppm', '1520': 'kl/d', '1552': 'µS/cm', '1563': 'ml/min',
+                    '1590': 'm³/h normal', '1611': 'Pag', '1634': 'hl/min', '1635': 'hl/h', '1658': 'g',
+                    '1691': '°/s', '1719': 'nS/cm', '1997': ''}
+        for code, unit in expected.items():
+            self.assertEqual(m.UnitMapper.get_unit(code), unit, code)
+    def test_unassigned_unit_codes_stay_visible(self):
+        for code in ('1418', '1521', '1550', '1565', '1571'):
+            self.assertEqual(m.UnitMapper.get_unit(code), f'Unit_{code}')
+
     # ---- PQI
     def test_pqi_off(self): self.assertNotIn('PQI', app().generate_udt_code('T', layout()))
     def test_pqi_bits_order(self):
